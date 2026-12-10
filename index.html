@@ -243,7 +243,8 @@ const seenBooms = new Set();  // mine blasts already applied, as "index:generati
 const net = { sb: null, pid: lsGet('blobarena_pid') || null, key: null, cid: Math.random().toString(36).slice(2, 12), rows: [], seq: 0,
               refetchTimer: 0, lobby: null, lobbyJoined: false, counts: {} };
 const room = { code: null, ch: null, joined: false, ready: true, host: true, hostKey: null, peers: 1, names: [],
-               known: new Set(), joinedAt: 0, trackedName: null, note: '', outObj: [], outEv: [], tick: 0,
+               known: new Set(), pres: null, heard: new Map(), sawSelfAt: 0,
+               joinedAt: 0, trackedName: null, note: '', outObj: [], outEv: [], tick: 0,
                lastSync: 0, readyTimer: 0 };
 
 /* ============================== Deterministic world ============================== */
@@ -993,6 +994,7 @@ function netTick(){
   }
   // forget blobs whose owner went quiet without leaving properly
   if (agents.some(a => a.remote && now - a.seenAt > 4000)) agents = agents.filter(a => !a.remote || now - a.seenAt <= 4000);
+  electHost();
   if (room.host) ensureBots();
   if (!room.ch || !room.joined){
     if (room.outObj.length > 3000) room.outObj = [];
@@ -1075,6 +1077,7 @@ function netApplyEvent(ev){
 function netApplyState(msg){
   if (!msg || !msg.c || msg.c === net.cid) return;
   const from = msg.c, now = performance.now();
+  room.heard.set(from, now);
   const listed = new Set();
   const list = Array.isArray(msg.a) ? msg.a : [];
   for (const t of list){
@@ -1111,17 +1114,16 @@ function netApplySync(msg){
 }
 
 function onPresence(state){
-  let hostKey = null, hostT = Infinity;
   const present = new Set(), names = [];
   for (const key in state){
     const meta = state[key] && state[key][0];
     if (!meta) continue;
     present.add(key);
     names.push(key === net.cid ? 'you' : String(meta.n || 'blob').slice(0, 12));
-    const t = +meta.t || 0;
-    if (t < hostT || (t === hostT && key < hostKey)){ hostT = t; hostKey = key; }
   }
   if (!present.has(net.cid)) return; // our own arrival has not been announced yet: do not guess who hosts
+  if (!room.sawSelfAt) room.sawSelfAt = performance.now();
+  room.pres = state;
   room.peers = present.size;
   room.names = names;
   // players whose browser left take their blobs with them
@@ -1132,12 +1134,37 @@ function onPresence(state){
   for (const key of present) if (!room.known.has(key)) newcomer = true;
   room.known = present;
   const wasHost = room.host;
+  electHost();
+  if (room.host && wasHost && newcomer) sendSync(); // bring the newcomer up to date
+  updateRoomUi();
+}
+// The host is the client that has been in the room longest among those that are actually
+// running: a tab in the background, or one that has gone silent, stays in Presence but
+// cannot keep the bots going, so it is skipped. Every client hears the same heartbeats
+// and reaches the same answer. Runs on every Presence change and on every network tick.
+function electHost(){
+  const state = room.pres;
+  if (!state || !state[net.cid]) return;
+  const now = performance.now();
+  const justArrived = now - room.sawSelfAt < 3500; // not enough time yet to have heard anyone
+  let hostKey = null, hostT = Infinity, oldKey = null, oldT = Infinity;
+  for (const key in state){
+    const meta = state[key] && state[key][0];
+    if (!meta) continue;
+    const t = +meta.t || 0;
+    if (t < oldT || (t === oldT && key < oldKey)){ oldT = t; oldKey = key; }
+    const alive = key === net.cid ? !document.hidden
+                                  : !meta.h && (justArrived || now - (room.heard.get(key) || 0) < 3500);
+    if (alive && (t < hostT || (t === hostT && key < hostKey))){ hostT = t; hostKey = key; }
+  }
+  if (hostKey === null) hostKey = oldKey; // nobody looks awake: fall back to the longest-present client
+  const wasHost = room.host;
+  if (hostKey === room.hostKey && wasHost === (hostKey === net.cid)) return;
   room.hostKey = hostKey;
   room.host = hostKey === net.cid;
   if (room.host){
     room.ready = true;
-    if (!wasHost) ensureBots();
-    if (!wasHost || newcomer) sendSync();
+    if (!wasHost){ ensureBots(); sendSync(); }
   } else if (wasHost){
     yieldBots();
   }
@@ -1145,10 +1172,11 @@ function onPresence(state){
 }
 function trackPresence(force){
   if (!room.ch || !room.joined) return;
-  const n = myName();
-  if (!force && room.trackedName === n) return;
-  room.trackedName = n;
-  const p = room.ch.track({ n, t: room.joinedAt });
+  const n = myName(), h = document.hidden ? 1 : 0;
+  const tag = n + '|' + h;
+  if (!force && room.trackedName === tag) return;
+  room.trackedName = tag;
+  const p = room.ch.track({ n, t: room.joinedAt, h });
   if (p && p.catch) p.catch(() => {});
 }
 
@@ -1171,6 +1199,7 @@ function enterRoom(code, note){
   resetWorld();
   room.outObj = []; room.outEv = []; room.tick = 0; room.lastSync = 0;
   room.known = new Set(); room.names = []; room.trackedName = null;
+  room.pres = null; room.heard = new Map(); room.sawSelfAt = 0;
   room.peers = 1; room.hostKey = null;
   if (!code){
     room.host = true; room.ready = true;
@@ -1670,6 +1699,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { if (e.code === 'KeyW') keyW = false; });
 window.addEventListener('blur', () => { keyW = false; });
+document.addEventListener('visibilitychange', () => trackPresence(false)); // tells the room whether this tab can host
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 playEl.addEventListener('click', startGame);
 roomListEl.addEventListener('click', e => {
@@ -2017,6 +2047,20 @@ if (TEST_MODE){
       T('net: when the host leaves, the next client takes over its bots', room.host === true && !b0.remote && myBots() === ROOM_BOTS && agents.find(a => a.id === 'b0') === b0);
       onPresence({ [net.cid]: [{ n: 'Me', t: 2000 }], old: [{ n: 'Old', t: 500 }] });
       T('net: a client that stops hosting hands its bots over', room.host === false && myBots() === 0);
+      // a host that is present but asleep must not keep the room
+      const meP = { n: 'Me', t: 2000 };
+      room.sawSelfAt = performance.now() - 60000; // we have been here a while
+      room.heard = new Map();
+      onPresence({ [net.cid]: [meP], zed: [{ n: 'Zed', t: 1000 }] });
+      T('net: a host nobody hears from is replaced', room.host === true && myBots() === ROOM_BOTS);
+      netApplyState({ c: 'zed', a: [] });
+      electHost();
+      T('net: once it is heard again, the longest-present client hosts', room.host === false && room.hostKey === 'zed' && myBots() === 0);
+      onPresence({ [net.cid]: [meP], zed: [{ n: 'Zed', t: 1000, h: 1 }] });
+      T('net: a client whose tab is hidden does not host', room.host === true && room.hostKey === net.cid);
+      onPresence({ [net.cid]: [meP], old: [{ n: 'Old', t: 500 }] });
+      netApplyState({ c: 'old', a: [] });
+      electHost();
       const packed = packAgent(player);
       T('net: our blob is packed as id, name, hue, flags, cells', packed[0] === player.id && packed[4].length === player.cells.length * 4 && packed[4][0] === player.cells[0].id);
       T('net: outgoing messages survive JSON', JSON.stringify({ a: [packed], o: room.outObj, e: room.outEv }).indexOf('null') < 0);
