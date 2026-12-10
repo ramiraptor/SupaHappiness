@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0d1218">
+<title>Blob Arena — multiplayer blob battles</title>
+<style>
+  :root{ --panel: rgba(13,19,27,.74); --line: rgba(255,255,255,.09); --text:#e8f0f8; }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0d1218;font-family:system-ui,'Segoe UI',Roboto,Arial,sans-serif;color:var(--text)}
+  #game{position:fixed;inset:0;display:block;cursor:crosshair;touch-action:none}
+  .panel{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px);pointer-events:none;user-select:none}
+  #scorePanel{top:14px;left:14px;padding:10px 16px;font-size:13px;line-height:1.45;opacity:.95}
+  #scorePanel b{font-size:22px;font-weight:800}
+  #scorePanel .bst{opacity:.65}
+  #roomHud{font-size:11px;opacity:.6;margin-top:2px}
+  #fxHud{font-size:13px;margin-top:4px;color:#ffd166;font-weight:700;white-space:pre}
+  #roomHud:empty,#fxHud:empty{display:none}
+  #lbPanel{top:14px;right:14px;padding:12px 14px;min-width:215px}
+  #lbPanel h3{font-size:11px;letter-spacing:2px;text-transform:uppercase;opacity:.55;text-align:center;margin-bottom:8px}
+  .row{display:flex;gap:8px;font-size:13px;padding:2.5px 0;align-items:baseline}
+  .row .rk{opacity:.45;width:16px;text-align:right;font-size:11px}
+  .row .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:145px}
+  .row .ms{opacity:.7;font-variant-numeric:tabular-nums}
+  .row.bot .nm{opacity:.6}
+  .row.me{color:#ffd166;font-weight:700}
+  .row .empty{flex:1;opacity:.5;text-align:center}
+  #globalBox{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  #globalBox[hidden]{display:none}
+  #globalDot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#64748b;margin-left:5px;vertical-align:middle}
+  #globalDot.live{background:#4ade80}
+  @media (max-height:560px){ #globalBox{display:none} }
+  #hint{bottom:12px;left:50%;transform:translateX(-50%);padding:6px 16px;font-size:12px;opacity:.5;white-space:nowrap}
+  #toast{position:fixed;top:21%;left:50%;transform:translateX(-50%);padding:9px 20px;font-size:17px;font-weight:800;letter-spacing:1px;background:var(--panel);border:1px solid var(--line);border-radius:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6;white-space:nowrap}
+  #toast.show{opacity:1}
+  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,8,12,.55);backdrop-filter:blur(3px);z-index:10}
+  #overlay.hidden{display:none}
+  .card{background:rgba(15,22,31,.96);border:1px solid var(--line);border-radius:20px;padding:30px 40px;text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.65);max-width:92vw;max-height:96vh;overflow-y:auto}
+  .card h1{font-size:42px;letter-spacing:5px;background:linear-gradient(90deg,#4ade80,#22d3ee,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:4px}
+  .card .sub{font-size:13px;opacity:.5;margin-bottom:20px}
+  #deathBox{display:none;margin-bottom:18px;background:rgba(255,80,80,.08);border:1px solid rgba(255,80,80,.28);border-radius:12px;padding:12px 18px}
+  #deathBox.show{display:block}
+  #deathMsg{font-size:16px;font-weight:700;color:#ff9494;margin-bottom:3px}
+  #deathScore{font-size:14px;opacity:.9}
+  #newBest{display:none;color:#ffd166;font-weight:700;font-size:13px;margin-top:5px}
+  #newBest.show{display:block}
+  #globalRank{font-size:13px;opacity:.85;margin-top:5px}
+  #globalRank:empty{display:none}
+  #name{width:250px;max-width:70vw;padding:11px 14px;font-size:16px;text-align:center;background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line);border-radius:10px;outline:none;margin-bottom:14px}
+  #name:focus,#roomCode:focus{border-color:rgba(34,211,238,.55)}
+  #roomBox{margin:0 auto 14px;max-width:360px}
+  #roomBox[hidden]{display:none}
+  #roomList{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:8px}
+  .chip{padding:6px 11px;font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;cursor:pointer}
+  .chip i{font-style:normal;opacity:.55;font-weight:500;margin-left:3px}
+  .chip.on{background:rgba(34,211,238,.18);border-color:rgba(34,211,238,.6)}
+  .chip:disabled{opacity:.4;cursor:default}
+  .roomRow{display:flex;gap:6px;justify-content:center;margin-bottom:8px}
+  #roomCode{width:118px;padding:7px 10px;font-size:13px;text-align:center;text-transform:uppercase;background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line);border-radius:8px;outline:none}
+  .roomRow button{padding:7px 11px;font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--text);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+  #roomStatus{font-size:12px;opacity:.7;min-height:18px;line-height:1.5}
+  #play{display:block;width:250px;max-width:70vw;margin:0 auto;padding:13px;font-size:17px;font-weight:800;letter-spacing:2px;color:#08131a;background:linear-gradient(90deg,#4ade80,#22d3ee);border:0;border-radius:10px;cursor:pointer}
+  #play:hover{filter:brightness(1.12)}
+  #play:disabled{filter:grayscale(.7);opacity:.6;cursor:default}
+  .help{margin-top:18px;font-size:12.5px;opacity:.55;line-height:1.75}
+  .touchBtns{position:fixed;left:18px;bottom:18px;display:none;gap:14px;z-index:5}
+  .touchBtns button{width:66px;height:66px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:12px;font-weight:700;letter-spacing:1px}
+  body.touch .touchBtns{display:flex}
+  body.touch #hint{display:none}
+  #testResults{position:fixed;left:0;top:0;z-index:99;background:#000;color:#0f0;font-size:11px;max-height:100vh;overflow:auto;padding:4px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="panel" id="scorePanel">Score <b id="score">0</b><br><span class="bst">Best <span id="best">0</span></span><div id="roomHud"></div><div id="fxHud"></div></div>
+<div class="panel" id="lbPanel">
+  <h3>Leaderboard</h3><div id="lb"></div>
+  <div id="globalBox" hidden><h3>World best<span id="globalDot" title="live updates"></span></h3><div id="glb"></div></div>
+</div>
+<div class="panel" id="hint">Move: <b>mouse</b> &nbsp;·&nbsp; Split: <b>Space</b> &nbsp;·&nbsp; Feed / shoot mines: <b>W</b></div>
+<div id="toast"></div>
+<div class="touchBtns"><button id="btnSplit">SPLIT</button><button id="btnFeed">FEED</button></div>
+
+<div id="overlay">
+  <div class="card">
+    <h1>BLOB ARENA</h1>
+    <div class="sub">multiplayer blob battles &nbsp;·&nbsp; mines &nbsp;·&nbsp; power-ups</div>
+    <div id="deathBox">
+      <div id="deathMsg"></div>
+      <div id="deathScore"></div>
+      <div id="newBest">&#9733; New personal best!</div>
+      <div id="globalRank"></div>
+    </div>
+    <input id="name" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
+    <div id="roomBox" hidden>
+      <div id="roomList"></div>
+      <div class="roomRow">
+        <input id="roomCode" maxlength="12" placeholder="Room code" autocomplete="off" spellcheck="false">
+        <button id="roomJoin">JOIN</button>
+        <button id="roomNew">NEW PRIVATE ROOM</button>
+      </div>
+      <div id="roomStatus"></div>
+    </div>
+    <button id="play">PLAY</button>
+    <div class="help">
+      Eat food and smaller blobs to grow &mdash; bigger blobs eat you.<br>
+      Green spiky viruses pop any blob bigger than them.<br>
+      Red mines blast everything nearby &mdash; shoot one with <b>W</b> to set it off from afar.<br>
+      Power-ups: &#9889; speed &nbsp;·&nbsp; &#128737;&#65039; shield &nbsp;·&nbsp; &#129522; food magnet &nbsp;·&nbsp; &times;2 double food<br>
+      <b>Mouse</b> move &nbsp;·&nbsp; <b>Space</b> split &nbsp;·&nbsp; <b>W</b> feed / shoot
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ============================== Config ============================== */
+const WORLD       = 4500;   // world is WORLD x WORLD px
+const GRID        = 60;
+const FOOD_COUNT  = 700;
+const FOOD_MASS   = 2;
+const VIRUS_COUNT = 9;
+const VIRUS_MASS  = 110;
+const START_MASS  = 25;
+const BOT_COUNT   = 14;     // bots when playing solo
+const MAX_CELLS   = 16;
+const EAT_RATIO   = 1.25;   // must be 25% heavier to eat another cell
+const MIN_SPLIT_MASS = 32;
+const MIN_EJECT_MASS = 38;
+const EJECT_COST  = 16;
+const EJECT_MASS  = 13;     // mass of the ejected pellet
+const MAX_EJECTED = 260;
+
+// Mines: tripped by any cell heavy enough that touches one, or by a pellet shot with W.
+// The blast hits every cell in range, whoever set it off.
+const MINE_COUNT  = 14;
+const MINE_R      = 20;
+const MINE_TRIGGER_MASS = 35;   // lighter cells slip past unharmed
+const MINE_ARM_TIME = 2;        // seconds a freshly placed mine stays inert
+const BLAST_R     = 200;
+const BLAST_LOSS  = 0.35;       // share of its mass a cell loses in a blast
+const BLAST_LOOT  = 0.7;        // share of that lost mass left behind as pellets
+
+// Power-ups: timed effects picked up by touching them.
+const ITEM_COUNT  = 10;
+const ITEM_R      = 17;
+const ITEMS = [
+  { key: 'speed',  icon: '⚡',  label: 'Speed boost', secs: 6,  color: '#facc15' },
+  { key: 'shield', icon: '🛡️', label: 'Shield',      secs: 6,  color: '#22d3ee' },
+  { key: 'magnet', icon: '🧲', label: 'Food magnet', secs: 9,  color: '#f472b6' },
+  { key: 'x2',     icon: '×2', label: 'Double food', secs: 10, color: '#a78bfa' }
+];
+const SPEED_BOOST  = 1.5;
+const MAGNET_REACH = 115;       // extra food pickup radius while the magnet is active
+
+// Online play (optional). Leave both empty to play fully offline.
+// The key is the project's public (publishable / anon) key: it is meant to ship
+// in the page, row-level security on the database does the guarding.
+const SUPABASE_URL = 'https://obgkfybmuylqfguloeyu.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_-PT_fgPwYlco1QfO3adNQA_fua0bLnZ';
+const SUPABASE_JS  = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+const GLOBAL_ROWS  = 8;
+const PUBLIC_ROOMS = ['ALPHA', 'BETA', 'GAMMA', 'DELTA'];
+const ROOM_MAX     = 8;         // players per room (the lobby stops offering a full room)
+const ROOM_BOTS    = 8;         // bots in an online room, simulated by the room's host
+const NET_HZ       = 8;         // state messages per second sent by each client
+
+const BOT_NAMES = ['Veroz','NomNom','Wobble','Mitosis','Bubbles','Fiona','Pixel','Gluttony','Orbit','Speck','Titan','Mochi','Zorb','Splat','Gordo','Comet'];
+const TEST_MODE = /[?&]test=1/.test(window.location.search); // self-test drives frames via setTimeout (headless RAF is unreliable)
+
+const rOf        = m => 5 * Math.sqrt(m);
+const speedOf    = m => Math.max(78, 265 * Math.pow(START_MASS / m, 0.20));
+const mergeDelay = m => 12 + m * 0.010;
+const rand       = (a, b) => a + Math.random() * (b - a);
+const clamp      = (v, a, b) => v < a ? a : v > b ? b : v;
+const dist2      = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
+const esc        = s => String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+function lsGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
+
+/* ============================== DOM / canvas ============================== */
+const canvas  = document.getElementById('game');
+const ctx     = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl  = document.getElementById('best');
+const lbEl    = document.getElementById('lb');
+const overlayEl = document.getElementById('overlay');
+const deathBoxEl = document.getElementById('deathBox');
+const deathMsgEl = document.getElementById('deathMsg');
+const deathScoreEl = document.getElementById('deathScore');
+const newBestEl = document.getElementById('newBest');
+const nameEl  = document.getElementById('name');
+const playEl  = document.getElementById('play');
+const globalBoxEl  = document.getElementById('globalBox');
+const globalDotEl  = document.getElementById('globalDot');
+const glbEl        = document.getElementById('glb');
+const globalRankEl = document.getElementById('globalRank');
+const roomBoxEl    = document.getElementById('roomBox');
+const roomListEl   = document.getElementById('roomList');
+const roomCodeEl   = document.getElementById('roomCode');
+const roomStatusEl = document.getElementById('roomStatus');
+const roomHudEl    = document.getElementById('roomHud');
+const fxHudEl      = document.getElementById('fxHud');
+const toastEl      = document.getElementById('toast');
+
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  W = window.innerWidth; H = window.innerHeight;
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+}
+
+/* ============================== State ============================== */
+let time = 0;                 // simulation clock, seconds
+let lastFrame = 0;
+let lastFrameWall = 0;        // wall clock of the last rendered frame, ms
+let agents = [];              // local player + bots, and in a room everyone else's blobs
+let player = null;
+let foods = [], viruses = [], mines = [], items = [];
+let ejected = [];
+let blasts = [];              // recent mine explosions, for drawing only
+let worldSeed = 1;
+let cam = { x: WORLD / 2, y: WORLD / 2, zoom: 0.55 };
+let playing = false;
+let score = 0, runPeak = 0;
+let best = parseInt(lsGet('blobarena_best') || '0', 10) || 0;
+let mouse = { x: 0, y: 0 };
+let keyW = false, lastEject = 0;
+let lbTimer = 0;
+let toastTimer = 0;
+let uid = Math.floor(Math.random() * 1e9); // random base so ids made by different clients do not collide
+const frameHooks = new Set(); // used by the self-test
+const seenBooms = new Set();  // mine blasts already applied, as "index:generation"
+
+// `net` is the Supabase connection. `room` is the multiplayer room we are in; code === null
+// means solo, where this client simulates everything and nothing is sent anywhere.
+const net = { sb: null, pid: lsGet('blobarena_pid') || null, key: null, cid: Math.random().toString(36).slice(2, 12), rows: [], seq: 0,
+              refetchTimer: 0, lobby: null, lobbyJoined: false, counts: {} };
+const room = { code: null, ch: null, joined: false, ready: true, host: true, hostKey: null, peers: 1, names: [],
+               known: new Set(), joinedAt: 0, trackedName: null, note: '', outObj: [], outEv: [], tick: 0,
+               lastSync: 0, readyTimer: 0 };
+
+/* ============================== Deterministic world ============================== */
+// Food, viruses, mines and power-ups are never sent over the network as positions. Each
+// one is (kind, index, generation) and where it sits is a pure function of the room seed
+// and those three numbers, so every client in a room computes the same world and only
+// "index i moved on to generation g" has to be broadcast.
+const K_FOOD = 0, K_VIRUS = 1, K_MINE = 2, K_ITEM = 3;
+
+function mix(h, v){ h = Math.imul((h ^ v) >>> 0, 0x9E3779B1) >>> 0; return (h ^ (h >>> 15)) >>> 0; }
+function strSeed(s){
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+  return h;
+}
+function objRng(kind, i, gen){
+  let s = mix(mix(mix(worldSeed, kind + 1), i + 1), gen + 1);
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function poolOf(kind){
+  return kind === K_FOOD ? foods : kind === K_VIRUS ? viruses : kind === K_MINE ? mines : kind === K_ITEM ? items : null;
+}
+function placeObj(kind, o){
+  const r = objRng(kind, o.i, o.gen);
+  const m = kind === K_FOOD ? 12 : 250;
+  o.x = m + r() * (WORLD - 2 * m);
+  o.y = m + r() * (WORLD - 2 * m);
+  if (kind === K_FOOD){ o.hue = Math.floor(r() * 360); o.r = 5.5 + r() * 3; }
+  else if (kind === K_VIRUS){ o.virus = true; o.mass = VIRUS_MASS; o.r = rOf(VIRUS_MASS); }
+  else if (kind === K_MINE){ o.r = MINE_R; o.armAt = time + MINE_ARM_TIME; }
+  else { o.type = Math.floor(r() * ITEMS.length); o.r = ITEM_R; }
+}
+function makeObj(kind, i){ const o = { i, gen: 0 }; placeObj(kind, o); return o; }
+// A local agent used the object up: move it on and tell the room.
+function bumpObj(kind, i){
+  const o = poolOf(kind)[i];
+  o.gen++;
+  placeObj(kind, o);
+  netQueueObj(kind, i, o.gen);
+}
+// Someone else moved it on. Generations only go forward, so late or repeated news is harmless.
+function setObjGen(kind, i, gen){
+  const pool = poolOf(kind), o = pool && pool[i];
+  if (o && gen > o.gen && gen < 1e9){ o.gen = gen; placeObj(kind, o); }
+}
+function resetWorld(){
+  const fill = (kind, n) => { const out = []; for (let i = 0; i < n; i++) out.push(makeObj(kind, i)); return out; };
+  foods = fill(K_FOOD, FOOD_COUNT);
+  viruses = fill(K_VIRUS, VIRUS_COUNT);
+  mines = fill(K_MINE, MINE_COUNT);
+  items = fill(K_ITEM, ITEM_COUNT);
+  ejected = []; blasts = []; seenBooms.clear();
+  agents = []; player = null; playing = false;
+}
+
+/* ============================== Entities ============================== */
+function makeCell(owner, x, y, mass, vx, vy, noMerge){
+  const r = rOf(mass);
+  return { id: ++uid, owner, x, y, mass, r, rDraw: r * 0.4, vx: vx || 0, vy: vy || 0, mergeAt: time + (noMerge || 0), eaten: false,
+           rx: x, ry: y, rm: mass, nvx: 0, nvy: 0, seenWall: 0 }; // r*/nv*: last state heard from the network (remote cells)
+}
+// `remote` agents belong to another client: we only draw them and react to them.
+function makeAgent(name, isPlayer, id){
+  return { id: id || ('a' + (++uid)), name, isPlayer: !!isPlayer, bot: false, remote: false, ownerCid: null, seenAt: 0,
+           hue: Math.floor(rand(0, 360)), cells: [],
+           target: { x: WORLD / 2, y: WORLD / 2 }, dead: true, respawnAt: 0, thinkAt: 0,
+           aggression: rand(0.2, 1), lastKiller: '',
+           fx: { speed: 0, shield: 0, magnet: 0, x2: 0 } }; // effect -> sim time it runs out
+}
+const hasFx = (a, key) => a.fx[key] > time;
+function totalMass(agent){ let s = 0; for (const c of agent.cells) s += c.mass; return s; }
+function agentById(id){ for (const a of agents) if (a.id === id) return a; return null; }
+function biggestCell(a){
+  let c = a.cells[0];
+  for (const cc of a.cells) if (cc.mass > c.mass) c = cc;
+  return c;
+}
+
+function safeSpot(margin){
+  let bx = WORLD / 2, by = WORLD / 2, bestD = -1;
+  for (let i = 0; i < 14; i++){
+    const x = rand(margin, WORLD - margin), y = rand(margin, WORLD - margin);
+    let d = Infinity;
+    for (const a of agents){
+      if (a.dead) continue;
+      for (const c of a.cells){
+        if (c.mass > START_MASS * EAT_RATIO) d = Math.min(d, Math.hypot(c.x - x, c.y - y) - c.r);
+      }
+    }
+    for (const v of viruses) d = Math.min(d, Math.hypot(v.x - x, v.y - y));
+    for (const m of mines) d = Math.min(d, Math.hypot(m.x - x, m.y - y));
+    if (d > bestD){ bestD = d; bx = x; by = y; }
+  }
+  return { x: bx, y: by };
+}
+function spawnAgent(agent, mass){
+  const p = safeSpot(160);
+  agent.cells = [makeCell(agent, p.x, p.y, mass)];
+  agent.dead = false;
+  agent.target = { x: p.x, y: p.y };
+  for (const k in agent.fx) agent.fx[k] = 0;
+}
+// Whoever hosts a room runs its bots. Solo, that is always us.
+function ensureBots(){
+  const want = room.code === null ? BOT_COUNT : ROOM_BOTS;
+  const shift = worldSeed % BOT_NAMES.length;
+  for (let i = 0; i < want; i++){
+    const id = 'b' + i;
+    let a = agentById(id);
+    if (!a){
+      a = makeAgent(BOT_NAMES[(i + shift) % BOT_NAMES.length], false, id);
+      a.bot = true;
+      agents.push(a);
+      spawnAgent(a, rand(START_MASS, 110)); // varied sizes so the world looks lived-in
+    } else if (a.remote){
+      // the previous host left: carry its bots on from where we last saw them
+      a.remote = false; a.ownerCid = null; a.thinkAt = 0;
+      for (const k in a.fx) a.fx[k] = a.fx[k] > time ? time + 3 : 0;
+      for (const c of a.cells){ c.vx = 0; c.vy = 0; c.mergeAt = time + 3; }
+      if (a.cells.length){ a.dead = false; a.target = { x: a.cells[0].x, y: a.cells[0].y }; }
+      else { a.dead = true; a.respawnAt = time + 1; }
+    }
+  }
+}
+// Another client hosts now: its copies of the bots are the real ones.
+function yieldBots(){
+  const now = performance.now();
+  for (const a of agents){
+    if (!a.bot || a.remote) continue;
+    a.remote = true; a.ownerCid = room.hostKey; a.seenAt = now;
+    for (const c of a.cells){ c.rx = c.x; c.ry = c.y; c.rm = c.mass; c.nvx = 0; c.nvy = 0; c.seenWall = now; }
+  }
+}
+
+/* ============================== Pellets ============================== */
+function makePellet(x, y, vx, vy, mass, hue, owner, inert){
+  return { id: Math.floor(Math.random() * 2147483647), x, y, vx, vy, mass, r: rOf(mass) * 0.8, hue,
+           owner: owner || null, bornAt: time, dieAt: time + 45,
+           inert: !!inert,   // blast debris: cannot set off mines
+           trig: false };    // true on the one client that decides whether this pellet trips a mine
+}
+function addPellet(p, fromNet){
+  ejected.push(p);
+  if (ejected.length > MAX_EJECTED) ejected.splice(0, ejected.length - MAX_EJECTED);
+  if (!fromNet){
+    netQueueEv(['ej', p.id, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), p.hue,
+                Math.round(p.mass * 10) / 10, p.owner ? p.owner.id : 0, p.inert ? 1 : 0]);
+  }
+}
+function removePellet(k, fromNet){
+  const e = ejected[k];
+  ejected.splice(k, 1);
+  if (!fromNet) netQueueEv(['pel', e.id]);
+}
+
+/* ============================== Actions ============================== */
+function splitAgent(agent){
+  const snapshot = agent.cells.slice().sort((a, b) => b.mass - a.mass);
+  for (const cell of snapshot){
+    if (agent.cells.length >= MAX_CELLS) break;
+    if (cell.mass < MIN_SPLIT_MASS) continue;
+    let dx = agent.target.x - cell.x, dy = agent.target.y - cell.y;
+    let d = Math.hypot(dx, dy);
+    if (d < 1){ const a = rand(0, Math.PI * 2); dx = Math.cos(a); dy = Math.sin(a); d = 1; }
+    dx /= d; dy /= d;
+    cell.mass /= 2; cell.r = rOf(cell.mass);
+    const md = mergeDelay(cell.mass);
+    cell.mergeAt = time + md;
+    const imp = 460 + cell.r * 5;
+    agent.cells.push(makeCell(agent, cell.x + dx * cell.r * 0.4, cell.y + dy * cell.r * 0.4, cell.mass, dx * imp, dy * imp, md));
+  }
+}
+function ejectAgent(agent){
+  for (const cell of agent.cells){
+    if (cell.mass < MIN_EJECT_MASS) continue;
+    let dx = agent.target.x - cell.x, dy = agent.target.y - cell.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 1){ dx = 1; dy = 0; } else { dx /= d; dy /= d; }
+    cell.mass -= EJECT_COST; cell.r = rOf(cell.mass);
+    const j = rand(-0.09, 0.09), ca = Math.cos(j), sa = Math.sin(j);
+    const ex = dx * ca - dy * sa, ey = dx * sa + dy * ca;
+    const p = makePellet(cell.x + dx * (cell.r + 2), cell.y + dy * (cell.r + 2), ex * 880, ey * 880, EJECT_MASS, agent.hue, agent, false);
+    p.trig = true;
+    addPellet(p);
+  }
+}
+function explodeCell(cell){
+  const agent = cell.owner;
+  const room_ = MAX_CELLS - agent.cells.length;
+  if (room_ <= 0) return;
+  const pieces = Math.min(room_, Math.max(2, Math.floor(cell.mass / 22)), 12);
+  const pieceMass = cell.mass / (pieces + 1);
+  cell.mass = pieceMass; cell.r = rOf(pieceMass);
+  cell.mergeAt = time + mergeDelay(pieceMass);
+  for (let i = 0; i < pieces; i++){
+    const a = (i / pieces) * Math.PI * 2 + rand(-0.3, 0.3);
+    const imp = rand(240, 520);
+    agent.cells.push(makeCell(agent, cell.x, cell.y, pieceMass, Math.cos(a) * imp, Math.sin(a) * imp, mergeDelay(pieceMass)));
+  }
+}
+
+/* ============================== Mines and power-ups ============================== */
+function markBoom(key){ if (seenBooms.size > 300) seenBooms.clear(); seenBooms.add(key); }
+
+// Mine i goes off here and now. Every client applies the blast to the blobs it simulates.
+function detonate(i){
+  const m = mines[i];
+  const key = i + ':' + m.gen;
+  if (seenBooms.has(key)) return;
+  markBoom(key);
+  const x = m.x, y = m.y;
+  netQueueEv(['boom', i, m.gen, Math.round(x), Math.round(y)]);
+  bumpObj(K_MINE, i);
+  blastAt(x, y);
+}
+function blastAt(x, y){
+  blasts.push({ x, y, at: time });
+  if (blasts.length > 12) blasts.shift();
+  for (const a of agents){
+    if (a.dead || a.remote || hasFx(a, 'shield')) continue;
+    for (const c of a.cells){
+      let dx = c.x - x, dy = c.y - y;
+      let d = Math.hypot(dx, dy);
+      if (d - c.r > BLAST_R) continue;
+      if (d < 1){ const ang = rand(0, Math.PI * 2); dx = Math.cos(ang); dy = Math.sin(ang); d = 1; }
+      dx /= d; dy /= d;
+      c.vx += dx * 520; c.vy += dy * 520;
+      if (c.mass < MINE_TRIGGER_MASS) continue; // small fry get thrown clear, nothing more
+      const lost = c.mass * BLAST_LOSS;
+      c.mass -= lost; c.r = rOf(c.mass);
+      const n = clamp(Math.round(lost / 14), 1, 7);
+      const out = Math.atan2(dy, dx);
+      for (let k = 0; k < n; k++){
+        const ang = out + rand(-1.3, 1.3), sp = rand(380, 760);
+        addPellet(makePellet(c.x + Math.cos(ang) * c.r, c.y + Math.sin(ang) * c.r, Math.cos(ang) * sp, Math.sin(ang) * sp,
+                             lost * BLAST_LOOT / n, a.hue, a, true));
+      }
+    }
+  }
+}
+function minePass(){
+  for (let i = 0; i < mines.length; i++){
+    const m = mines[i];
+    if (time < m.armAt) continue;
+    let hit = false;
+    for (const a of agents){
+      if (a.dead || a.remote) continue;
+      for (const c of a.cells){
+        if (c.mass < MINE_TRIGGER_MASS) continue;
+        const reach = c.r + m.r * 0.5;
+        if (dist2(c.x, c.y, m.x, m.y) < reach * reach){ hit = true; break; }
+      }
+      if (hit) break;
+    }
+    if (!hit){
+      for (let k = ejected.length - 1; k >= 0; k--){
+        const e = ejected[k];
+        if (!e.trig) continue;
+        const reach = m.r + e.r;
+        if (dist2(e.x, e.y, m.x, m.y) < reach * reach){ hit = true; removePellet(k); break; }
+      }
+    }
+    if (hit) detonate(i);
+  }
+}
+function grantItem(agent, type){
+  const def = ITEMS[type];
+  agent.fx[def.key] = time + def.secs;
+  if (agent === player && playing) showToast(def.icon + ' ' + def.label);
+}
+function itemPass(){
+  for (let i = 0; i < items.length; i++){
+    const it = items[i];
+    let taker = null;
+    for (const a of agents){
+      if (a.dead || a.remote) continue;
+      for (const c of a.cells){
+        const reach = c.r + it.r * 0.4;
+        if (dist2(c.x, c.y, it.x, it.y) < reach * reach){ taker = a; break; }
+      }
+      if (taker) break;
+    }
+    if (taker){ grantItem(taker, it.type); bumpObj(K_ITEM, i); }
+  }
+}
+function showToast(text){
+  toastEl.textContent = text;
+  toastEl.className = 'show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.className = ''; }, 1600);
+}
+
+/* ============================== Bot AI ============================== */
+function botThink(agent){
+  if (!agent.cells.length) return;
+  agent.thinkAt = time + rand(0.12, 0.3);
+  let main = agent.cells[0];
+  for (const c of agent.cells) if (c.mass > main.mass) main = c;
+  const myMass = main.mass;
+
+  // threats: bigger enemy cells nearby, plus viruses and mines once we are big enough to set them off
+  let fx = 0, fy = 0;
+  if (!hasFx(agent, 'shield')){
+    for (const other of agents){
+      if (other === agent || other.dead) continue;
+      for (const c of other.cells){
+        if (c.mass > myMass * 1.30){
+          const d = Math.hypot(c.x - main.x, c.y - main.y);
+          const danger = c.r + main.r + 420;
+          if (d < danger && d > 0){
+            const w = (danger - d) / danger / d;
+            fx += (main.x - c.x) * w; fy += (main.y - c.y) * w;
+          }
+        }
+      }
+    }
+  }
+  if (myMass > VIRUS_MASS * 1.15){
+    for (const v of viruses){
+      const d = Math.hypot(v.x - main.x, v.y - main.y);
+      const danger = v.r + main.r + 90;
+      if (d < danger && d > 0){
+        const w = 2.2 * (danger - d) / danger / d;
+        fx += (main.x - v.x) * w; fy += (main.y - v.y) * w;
+      }
+    }
+  }
+  if (myMass >= MINE_TRIGGER_MASS && !hasFx(agent, 'shield')){
+    for (const m of mines){
+      const d = Math.hypot(m.x - main.x, m.y - main.y);
+      const danger = main.r + 120;
+      if (d < danger && d > 0){
+        const w = 1.8 * (danger - d) / danger / d;
+        fx += (main.x - m.x) * w; fy += (main.y - m.y) * w;
+      }
+    }
+  }
+  if (fx !== 0 || fy !== 0){
+    let len = Math.hypot(fx, fy);
+    fx /= len; fy /= len;
+    const m = 320; // steer away from walls while fleeing
+    if (main.x < m) fx += (m - main.x) / m;
+    if (main.x > WORLD - m) fx -= (main.x - (WORLD - m)) / m;
+    if (main.y < m) fy += (m - main.y) / m;
+    if (main.y > WORLD - m) fy -= (main.y - (WORLD - m)) / m;
+    len = Math.hypot(fx, fy) || 1;
+    agent.target.x = clamp(main.x + fx / len * 500, 0, WORLD);
+    agent.target.y = clamp(main.y + fy / len * 500, 0, WORLD);
+    return;
+  }
+
+  // prey: smaller enemy cells in vision (a shielded blob is not worth chasing)
+  let prey = null, preyScore = 0;
+  for (const other of agents){
+    if (other === agent || other.dead || hasFx(other, 'shield')) continue;
+    for (const c of other.cells){
+      if (myMass > c.mass * 1.45){
+        const d = Math.hypot(c.x - main.x, c.y - main.y);
+        if (d < 640 + main.r){
+          const s = c.mass / (d + 40);
+          if (s > preyScore){ preyScore = s; prey = c; }
+        }
+      }
+    }
+  }
+  if (prey){
+    agent.target.x = prey.x; agent.target.y = prey.y;
+    if (agent.cells.length === 1 && myMass > prey.mass * 2.9 && myMass > 76 &&
+        Math.hypot(prey.x - main.x, prey.y - main.y) < main.r + 260 &&
+        Math.random() < agent.aggression * 0.55){
+      splitAgent(agent);
+    }
+    return;
+  }
+
+  // a power-up close by is worth the detour
+  let ibest = null, id2 = 520 * 520;
+  for (const it of items){
+    const d2 = dist2(it.x, it.y, main.x, main.y);
+    if (d2 < id2){ id2 = d2; ibest = it; }
+  }
+  if (ibest){ agent.target.x = ibest.x; agent.target.y = ibest.y; return; }
+
+  // otherwise: nearest food (ejected pellets look extra tasty)
+  let fbest = null, fd = Infinity;
+  for (const f of foods){
+    const d2 = dist2(f.x, f.y, main.x, main.y);
+    if (d2 < fd){ fd = d2; fbest = f; }
+  }
+  for (const e of ejected){
+    if (e.owner === agent) continue;
+    const d2 = dist2(e.x, e.y, main.x, main.y) * 0.55;
+    if (d2 < fd){ fd = d2; fbest = e; }
+  }
+  if (fbest){
+    agent.target.x = clamp(fbest.x + rand(-25, 25), 0, WORLD);
+    agent.target.y = clamp(fbest.y + rand(-25, 25), 0, WORLD);
+  } else {
+    agent.target.x = clamp(main.x + rand(-400, 400), 0, WORLD);
+    agent.target.y = clamp(main.y + rand(-400, 400), 0, WORLD);
+  }
+}
+
+/* ============================== Simulation ============================== */
+// In a room every blob is simulated by exactly one client (its owner): players by their
+// own browser, bots by the host. The passes below only ever change blobs this client owns.
+function updateCells(dt){
+  const nowWall = performance.now();
+  for (const a of agents){
+    if (a.dead) continue;
+    if (a.remote){
+      // ease towards where the owner last said the cell was, led a little by its speed
+      const k = Math.min(1, dt * 12);
+      for (const c of a.cells){
+        const lead = Math.min((nowWall - c.seenWall) / 1000, 0.25);
+        c.x += (c.rx + c.nvx * lead - c.x) * k;
+        c.y += (c.ry + c.nvy * lead - c.y) * k;
+        c.mass += (c.rm - c.mass) * k;
+        c.r = rOf(c.mass);
+        c.rDraw += (c.r - c.rDraw) * Math.min(1, dt * 9);
+      }
+      continue;
+    }
+    const boost = hasFx(a, 'speed') ? SPEED_BOOST : 1;
+    for (const c of a.cells){
+      let dx = a.target.x - c.x, dy = a.target.y - c.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.5){
+        const sp = speedOf(c.mass) * boost * clamp(d / c.r, 0, 1);
+        c.x += dx / d * sp * dt;
+        c.y += dy / d * sp * dt;
+      }
+      c.x += c.vx * dt; c.y += c.vy * dt;
+      const dec = Math.exp(-4.2 * dt);
+      c.vx *= dec; c.vy *= dec;
+      if (c.mass > 140) c.mass = Math.max(140, c.mass - c.mass * 0.002 * dt); // giants slowly shrink
+      c.r = rOf(c.mass);
+      c.x = clamp(c.x, 0, WORLD); c.y = clamp(c.y, 0, WORLD);
+      c.rDraw += (c.r - c.rDraw) * Math.min(1, dt * 9);
+    }
+  }
+}
+
+function resolveOwnCells(agent, dt){
+  const cells = agent.cells;
+  let merged = false;
+  for (let i = 0; i < cells.length; i++){
+    for (let j = i + 1; j < cells.length; j++){
+      const a = cells[i], b = cells[j];
+      if (a.eaten || b.eaten) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      const canMerge = time > a.mergeAt && time > b.mergeAt;
+      if (canMerge){
+        if (d < Math.max(a.r, b.r) * 0.6){
+          const big = a.mass >= b.mass ? a : b, small = big === a ? b : a;
+          big.mass += small.mass; big.r = rOf(big.mass);
+          small.eaten = true; merged = true;
+        } else if (d < a.r + b.r && d > 0){ // gently pull mergeable cells together
+          const pull = 45 * dt / d;
+          a.x += dx * pull; a.y += dy * pull;
+          b.x -= dx * pull; b.y -= dy * pull;
+        }
+      } else if (d > 0 && d < a.r + b.r){ // push apart while merge is on cooldown
+        const overlap = a.r + b.r - d;
+        const push = Math.min(1, dt * 12) * overlap / d;
+        const wa = b.mass / (a.mass + b.mass), wb = 1 - wa;
+        a.x -= dx * push * wa; a.y -= dy * push * wa;
+        b.x += dx * push * wb; b.y += dy * push * wb;
+      } else if (d === 0){
+        b.x += rand(-1, 1); b.y += rand(-1, 1);
+      }
+    }
+  }
+  if (merged) agent.cells = cells.filter(c => !c.eaten);
+}
+
+function eatPass(){
+  const all = [];
+  for (const a of agents) if (!a.dead) for (const c of a.cells) all.push(c);
+  for (let i = 0; i < all.length; i++){
+    const A = all[i];
+    if (A.eaten) continue;
+    for (let j = i + 1; j < all.length; j++){
+      const B = all[j];
+      if (B.eaten || B.owner === A.owner || A.eaten) continue;
+      const big = A.mass >= B.mass ? A : B, small = big === A ? B : A;
+      if (small.owner.remote) continue; // only the client that owns a cell decides it was eaten
+      if (big.mass < small.mass * EAT_RATIO) continue;
+      if (hasFx(small.owner, 'shield')) continue;
+      const reach = big.r - small.r * 0.35;
+      if (reach > 0 && dist2(A.x, A.y, B.x, B.y) < reach * reach){
+        small.eaten = true;
+        small.owner.lastKiller = big.owner.name;
+        if (big.owner.remote){
+          netQueueEv(['eat', big.owner.id, big.id, Math.round(small.mass * 10) / 10]); // its owner adds the mass
+        } else {
+          big.mass += small.mass; big.r = rOf(big.mass);
+        }
+      }
+    }
+  }
+  for (const a of agents){
+    if (a.dead || a.remote) continue;
+    if (a.cells.some(c => c.eaten)) a.cells = a.cells.filter(c => !c.eaten);
+    if (a.cells.length === 0){
+      a.dead = true;
+      if (a.isPlayer) onPlayerDeath();
+      else a.respawnAt = time + rand(2, 4);
+    }
+  }
+}
+
+function foodPass(){
+  for (const a of agents){
+    if (a.dead || a.remote) continue;
+    const gain = hasFx(a, 'x2') ? FOOD_MASS * 2 : FOOD_MASS;
+    const extra = hasFx(a, 'magnet') ? MAGNET_REACH : 0;
+    for (const c of a.cells){
+      const rr = c.r + extra, r2 = rr * rr;
+      for (let i = 0; i < foods.length; i++){
+        const f = foods[i];
+        if (dist2(f.x, f.y, c.x, c.y) < r2){
+          c.mass += gain;
+          bumpObj(K_FOOD, i);
+        }
+      }
+      c.r = rOf(c.mass);
+    }
+  }
+}
+
+function ejectedPass(dt){
+  const dec = Math.exp(-3.5 * dt);
+  for (let i = ejected.length - 1; i >= 0; i--){
+    const e = ejected[i];
+    if (time > e.dieAt){ ejected.splice(i, 1); continue; }
+    e.x += e.vx * dt; e.y += e.vy * dt;
+    e.vx *= dec; e.vy *= dec;
+    e.x = clamp(e.x, 4, WORLD - 4); e.y = clamp(e.y, 4, WORLD - 4);
+  }
+  for (const a of agents){
+    if (a.dead || a.remote) continue;
+    for (const c of a.cells){
+      for (let i = ejected.length - 1; i >= 0; i--){
+        const e = ejected[i];
+        if (e.owner === a && time < e.bornAt + 0.55) continue;
+        if (dist2(e.x, e.y, c.x, c.y) < c.r * c.r){
+          c.mass += e.mass; c.r = rOf(c.mass);
+          removePellet(i);
+        }
+      }
+    }
+  }
+}
+
+function virusPass(){
+  for (let i = 0; i < viruses.length; i++){
+    const v = viruses[i];
+    let hit = null;
+    for (const a of agents){
+      if (a.dead || a.remote) continue;
+      for (const c of a.cells){
+        if (c.mass > v.mass * 1.15){
+          const reach = c.r - v.r * 0.35;
+          if (reach > 0 && dist2(c.x, c.y, v.x, v.y) < reach * reach){ hit = c; break; }
+        }
+      }
+      if (hit) break;
+    }
+    if (hit){
+      hit.mass += v.mass * 0.9; hit.r = rOf(hit.mass);
+      explodeCell(hit);
+      bumpObj(K_VIRUS, i);
+    }
+  }
+}
+
+function updateCamera(dt){
+  let tx = cam.x, ty = cam.y, tz = cam.zoom;
+  if (playing && player && !player.dead){
+    let sx = 0, sy = 0, sm = 0;
+    for (const c of player.cells){ sx += c.x * c.mass; sy += c.y * c.mass; sm += c.mass; }
+    tx = sx / sm; ty = sy / sm;
+    tz = clamp(Math.pow(100 / (100 + rOf(sm)), 0.5) * 1.15, 0.28, 1.3);
+  } else {
+    let bigA = null, bm = 0;
+    for (const a of agents){
+      if (a.dead || a.isPlayer || !a.cells.length) continue;
+      const m = totalMass(a);
+      if (m > bm){ bm = m; bigA = a; }
+    }
+    if (bigA){ tx = bigA.cells[0].x; ty = bigA.cells[0].y; }
+    tz = 0.5;
+  }
+  cam.x += (tx - cam.x) * Math.min(1, dt * 3.2);
+  cam.y += (ty - cam.y) * Math.min(1, dt * 3.2);
+  cam.zoom += (tz - cam.zoom) * Math.min(1, dt * 2.4);
+}
+
+function update(dt){
+  time += dt;
+  if (playing && player && !player.dead){
+    player.target.x = cam.x + (mouse.x - W / 2) / cam.zoom;
+    player.target.y = cam.y + (mouse.y - H / 2) / cam.zoom;
+    if (keyW && time - lastEject > 0.085){ lastEject = time; ejectAgent(player); }
+  }
+  for (const a of agents){
+    if (a.isPlayer || a.remote) continue;
+    if (a.dead){
+      if (time > a.respawnAt) spawnAgent(a, rand(START_MASS, START_MASS + 20));
+      continue;
+    }
+    if (!a.cells.length){ a.dead = true; a.respawnAt = time + 2.5; continue; }
+    if (time > a.thinkAt) botThink(a);
+  }
+  updateCells(dt);
+  for (const a of agents) if (!a.dead && !a.remote && a.cells.length > 1) resolveOwnCells(a, dt);
+  eatPass();
+  foodPass();
+  ejectedPass(dt);
+  virusPass();
+  minePass();
+  itemPass();
+  if (playing && player && !player.dead){
+    score = Math.round(totalMass(player));
+    runPeak = Math.max(runPeak, score);
+    if (score > best){ best = score; }
+  }
+  updateCamera(dt);
+  scoreEl.textContent = score;
+  bestEl.textContent = best;
+  lbTimer -= dt;
+  if (lbTimer <= 0){ lbTimer = 0.4; renderLeaderboard(); renderFxHud(); }
+}
+
+/* ============================== Leaderboard / overlay ============================== */
+function renderLeaderboard(){
+  const rows = agents.filter(a => !a.dead)
+    .map(a => ({ a, m: totalMass(a) }))
+    .sort((x, y) => y.m - x.m);
+  let html = '';
+  const top = rows.slice(0, 5);
+  top.forEach((r, i) => {
+    html += '<div class="row' + (r.a === player && playing ? ' me' : r.a.bot ? ' bot' : '') + '">' +
+      '<span class="rk">' + (i + 1) + '</span>' +
+      '<span class="nm">' + (i === 0 ? '&#128081; ' : '') + esc(r.a.name) + '</span>' +
+      '<span class="ms">' + Math.round(r.m) + '</span></div>';
+  });
+  if (playing && player && !player.dead){
+    const rank = rows.findIndex(r => r.a === player);
+    if (rank >= 5){
+      html += '<div class="row me"><span class="rk">' + (rank + 1) + '</span>' +
+        '<span class="nm">' + esc(player.name) + '</span>' +
+        '<span class="ms">' + score + '</span></div>';
+    }
+  }
+  lbEl.innerHTML = html;
+}
+function renderFxHud(){
+  let s = '';
+  if (playing && player && !player.dead){
+    for (const d of ITEMS){
+      const left = player.fx[d.key] - time;
+      if (left > 0) s += d.icon + ' ' + Math.ceil(left) + 's   ';
+    }
+  }
+  if (fxHudEl.textContent !== s) fxHudEl.textContent = s;
+}
+
+function onPlayerDeath(){
+  playing = false;
+  const finalScore = Math.round(runPeak);
+  const isBest = finalScore >= best && finalScore > 0;
+  if (finalScore > parseInt(lsGet('blobarena_best') || '0', 10)) lsSet('blobarena_best', String(finalScore));
+  deathMsgEl.textContent = '☠ Eaten by ' + (player.lastKiller || 'another blob');
+  deathScoreEl.textContent = 'Final score: ' + finalScore;
+  newBestEl.className = isBest ? 'show' : '';
+  deathBoxEl.className = 'show';
+  playEl.textContent = 'PLAY AGAIN';
+  overlayEl.classList.remove('hidden');
+  renderFxHud();
+  submitScore(player.name, finalScore);
+}
+
+const myName = () => (nameEl.value || '').trim().slice(0, 12) || 'You';
+
+function startGame(){
+  if (playing) return;
+  if (room.code !== null && !room.ready) return; // still joining the room
+  const name = myName();
+  lsSet('blobarena_name', name);
+  agents = agents.filter(a => !a.isPlayer);
+  player = makeAgent(name, true, 'p' + net.cid);
+  agents.unshift(player);
+  spawnAgent(player, START_MASS);
+  score = START_MASS; runPeak = START_MASS;
+  playing = true;
+  cam.x = player.cells[0].x; cam.y = player.cells[0].y; cam.zoom = 1;
+  mouse.x = W / 2; mouse.y = H / 2;
+  overlayEl.classList.add('hidden');
+  nameEl.blur();
+  renderLeaderboard();
+  trackPresence(false);
+}
+
+/* ============================== Multiplayer rooms (Supabase Realtime) ============================== */
+// One Realtime channel per room. Presence says who is in it (the client that has been
+// there longest is the host and runs the bots). Broadcast carries, a few times a second,
+// each client's own blobs plus what happened to shared objects since its last message.
+function netQueueObj(kind, i, gen){
+  if (room.code !== null) room.outObj.push(kind, i, gen);
+}
+function netQueueEv(ev){
+  if (room.code !== null) room.outEv.push(ev);
+}
+function chSend(event, payload){
+  if (!room.ch || !room.joined) return;
+  const p = room.ch.send({ type: 'broadcast', event, payload });
+  if (p && p.catch) p.catch(() => {});
+}
+function packAgent(a){
+  const cells = [];
+  for (const c of a.cells) cells.push(c.id, Math.round(c.x), Math.round(c.y), Math.round(c.mass * 10) / 10);
+  let bits = a.bot ? 1 : 0;
+  ITEMS.forEach((d, k) => { if (hasFx(a, d.key)) bits |= 2 << k; });
+  return [a.id, a.name, a.hue, bits, cells];
+}
+function sendSync(){ // the host's view of every object generation: brings newcomers up to date and repairs drift
+  room.lastSync = performance.now();
+  chSend('y', { c: net.cid, g: [foods, viruses, mines, items].map(pool => pool.map(o => o.gen)) });
+}
+function netTick(){
+  if (room.code === null) return;
+  const now = performance.now();
+  if (now - lastFrameWall > 400){
+    // The tab is hidden and frames have stopped. Keep simulating from this timer so our
+    // blobs do not turn into frozen, uneatable statues for everyone else.
+    let lag = Math.min(1, (now - lastFrameWall) / 1000);
+    lastFrameWall = now;
+    while (lag > 0.001){ const step = Math.min(0.05, lag); update(step); lag -= step; }
+  }
+  // forget blobs whose owner went quiet without leaving properly
+  if (agents.some(a => a.remote && now - a.seenAt > 4000)) agents = agents.filter(a => !a.remote || now - a.seenAt <= 4000);
+  if (room.host) ensureBots();
+  if (!room.ch || !room.joined){
+    if (room.outObj.length > 3000) room.outObj = [];
+    if (room.outEv.length > 600) room.outEv = [];
+    return;
+  }
+  room.tick++;
+  const mine = [];
+  for (const a of agents){
+    if (a.remote) continue;
+    if (a.isPlayer ? (playing && !a.dead) : (room.host && a.bot)) mine.push(packAgent(a));
+  }
+  const idle = !mine.length && !room.outObj.length && !room.outEv.length;
+  if (idle && room.tick % NET_HZ) return; // nothing to say: one heartbeat a second is enough
+  const msg = { c: net.cid, a: mine };
+  if (room.outObj.length){ msg.o = room.outObj; room.outObj = []; }
+  if (room.outEv.length){ msg.e = room.outEv; room.outEv = []; }
+  chSend('s', msg);
+  if (room.host && now - room.lastSync > 5000) sendSync();
+}
+
+function syncCells(a, flat){
+  const now = performance.now();
+  const seen = new Set();
+  for (let k = 0; k + 3 < flat.length; k += 4){
+    const id = flat[k];
+    const x = clamp(+flat[k + 1] || 0, 0, WORLD), y = clamp(+flat[k + 2] || 0, 0, WORLD);
+    const m = clamp(+flat[k + 3] || 1, 1, 200000);
+    seen.add(id);
+    let c = null;
+    for (const cc of a.cells) if (cc.id === id){ c = cc; break; }
+    if (!c){
+      c = makeCell(a, x, y, m);
+      c.id = id; c.rDraw = c.r * 0.6;
+      a.cells.push(c);
+    } else if (dist2(c.x, c.y, x, y) > 400 * 400){
+      // too far to be movement (a long stall, or the cell was put there): jump, do not glide across the map eating on the way
+      c.x = x; c.y = y; c.nvx = 0; c.nvy = 0;
+    } else {
+      const gap = (now - c.seenWall) / 1000;
+      if (gap > 0.03 && gap < 0.6){
+        c.nvx = clamp((x - c.rx) / gap, -1500, 1500);
+        c.nvy = clamp((y - c.ry) / gap, -1500, 1500);
+      } else { c.nvx = 0; c.nvy = 0; }
+    }
+    c.rx = x; c.ry = y; c.rm = m; c.seenWall = now;
+  }
+  if (a.cells.length !== seen.size) a.cells = a.cells.filter(c => seen.has(c.id));
+  a.dead = a.cells.length === 0;
+}
+function netApplyEvent(ev){
+  if (!Array.isArray(ev)) return;
+  if (ev[0] === 'eat'){               // a cell of ours swallowed someone: its owner sends us the mass
+    const a = agentById(ev[1]);
+    if (a && !a.remote && !a.dead && a.cells.length){
+      let c = null;
+      for (const cc of a.cells) if (cc.id === ev[2]){ c = cc; break; }
+      c = c || biggestCell(a);
+      c.mass += clamp(+ev[3] || 0, 0, 200000); c.r = rOf(c.mass);
+    }
+  } else if (ev[0] === 'ej'){         // a pellet was fired or dropped
+    if (!ejected.some(p => p.id === ev[1])){
+      const p = makePellet(clamp(+ev[2] || 0, 0, WORLD), clamp(+ev[3] || 0, 0, WORLD), clamp(+ev[4] || 0, -2000, 2000),
+                           clamp(+ev[5] || 0, -2000, 2000), clamp(+ev[7] || 1, 1, 5000), (ev[6] | 0) % 360,
+                           ev[8] ? agentById(ev[8]) : null, !!ev[9]);
+      p.id = ev[1];
+      addPellet(p, true);
+    }
+  } else if (ev[0] === 'pel'){        // a pellet was eaten or spent
+    const k = ejected.findIndex(p => p.id === ev[1]);
+    if (k >= 0) removePellet(k, true);
+  } else if (ev[0] === 'boom'){       // a mine went off
+    const key = (ev[1] | 0) + ':' + (ev[2] | 0);
+    if (!seenBooms.has(key)){
+      markBoom(key);
+      blastAt(clamp(+ev[3] || 0, 0, WORLD), clamp(+ev[4] || 0, 0, WORLD));
+    }
+  }
+}
+function netApplyState(msg){
+  if (!msg || !msg.c || msg.c === net.cid) return;
+  const from = msg.c, now = performance.now();
+  const listed = new Set();
+  const list = Array.isArray(msg.a) ? msg.a : [];
+  for (const t of list){
+    if (!Array.isArray(t)) continue;
+    const id = String(t[0]);
+    listed.add(id);
+    let a = agentById(id);
+    if (a && !a.remote) continue; // we simulate this one ourselves (two hosts overlap for a moment when the host changes)
+    if (!a){ a = makeAgent('', false, id); a.remote = true; agents.push(a); }
+    a.ownerCid = from; a.seenAt = now;
+    a.name = String(t[1] == null ? '' : t[1]).slice(0, 12) || 'blob';
+    a.hue = ((t[2] | 0) % 360 + 360) % 360;
+    const bits = t[3] | 0;
+    a.bot = !!(bits & 1);
+    ITEMS.forEach((d, k) => { a.fx[d.key] = (bits & (2 << k)) ? Infinity : 0; });
+    syncCells(a, Array.isArray(t[4]) ? t[4] : []);
+  }
+  // whatever this sender used to own but no longer lists is gone (died, or left the arena)
+  if (agents.some(a => a.remote && a.ownerCid === from && !listed.has(a.id))){
+    agents = agents.filter(a => !(a.remote && a.ownerCid === from && !listed.has(a.id)));
+  }
+  const o = msg.o;
+  if (Array.isArray(o)) for (let k = 0; k + 2 < o.length; k += 3) setObjGen(o[k] | 0, o[k + 1] | 0, o[k + 2] | 0);
+  if (Array.isArray(msg.e)) for (const ev of msg.e) netApplyEvent(ev);
+}
+function netApplySync(msg){
+  if (!msg || msg.c === net.cid || !Array.isArray(msg.g)) return;
+  for (let kind = 0; kind < 4; kind++){
+    const gens = msg.g[kind];
+    if (!Array.isArray(gens)) continue;
+    for (let i = 0; i < gens.length; i++) setObjGen(kind, i, gens[i] | 0);
+  }
+  if (!room.ready){ room.ready = true; updateRoomUi(); }
+}
+
+function onPresence(state){
+  let hostKey = null, hostT = Infinity;
+  const present = new Set(), names = [];
+  for (const key in state){
+    const meta = state[key] && state[key][0];
+    if (!meta) continue;
+    present.add(key);
+    names.push(key === net.cid ? 'you' : String(meta.n || 'blob').slice(0, 12));
+    const t = +meta.t || 0;
+    if (t < hostT || (t === hostT && key < hostKey)){ hostT = t; hostKey = key; }
+  }
+  if (!present.has(net.cid)) return; // our own arrival has not been announced yet: do not guess who hosts
+  room.peers = present.size;
+  room.names = names;
+  // players whose browser left take their blobs with them
+  if (agents.some(a => a.remote && !a.bot && !present.has(a.ownerCid))){
+    agents = agents.filter(a => !(a.remote && !a.bot && !present.has(a.ownerCid)));
+  }
+  let newcomer = false;
+  for (const key of present) if (!room.known.has(key)) newcomer = true;
+  room.known = present;
+  const wasHost = room.host;
+  room.hostKey = hostKey;
+  room.host = hostKey === net.cid;
+  if (room.host){
+    room.ready = true;
+    if (!wasHost) ensureBots();
+    if (!wasHost || newcomer) sendSync();
+  } else if (wasHost){
+    yieldBots();
+  }
+  updateRoomUi();
+}
+function trackPresence(force){
+  if (!room.ch || !room.joined) return;
+  const n = myName();
+  if (!force && room.trackedName === n) return;
+  room.trackedName = n;
+  const p = room.ch.track({ n, t: room.joinedAt });
+  if (p && p.catch) p.catch(() => {});
+}
+
+function leaveRoom(){
+  clearTimeout(room.readyTimer);
+  if (room.ch){
+    const ch = room.ch;
+    room.ch = null;
+    try { const p = net.sb.removeChannel(ch); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+  room.joined = false;
+}
+// Switch world. code === null is solo; anything else is a Realtime channel shared by everyone using that code.
+function enterRoom(code, note){
+  if (code && !net.sb) code = null;
+  leaveRoom();
+  room.code = code || null;
+  room.note = note || '';
+  worldSeed = code ? strSeed('blobarena:' + code) : (Math.random() * 4294967296) >>> 0;
+  resetWorld();
+  room.outObj = []; room.outEv = []; room.tick = 0; room.lastSync = 0;
+  room.known = new Set(); room.names = []; room.trackedName = null;
+  room.peers = 1; room.hostKey = null;
+  if (!code){
+    room.host = true; room.ready = true;
+    ensureBots();
+    lobbyTrack(); updateRoomUi();
+    return;
+  }
+  room.host = false; room.ready = false;
+  room.joinedAt = Date.now();
+  const ch = net.sb.channel('room:' + code, { config: { broadcast: { self: false }, presence: { key: net.cid } } });
+  room.ch = ch;
+  ch.on('broadcast', { event: 's' }, m => { if (room.ch === ch) netApplyState(m && m.payload); })
+    .on('broadcast', { event: 'y' }, m => { if (room.ch === ch) netApplySync(m && m.payload); })
+    .on('presence', { event: 'sync' }, () => { if (room.ch === ch) onPresence(ch.presenceState()); })
+    .subscribe(status => {
+      if (room.ch !== ch) return;
+      if (status === 'SUBSCRIBED'){ room.joined = true; trackPresence(true); }
+      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') room.joined = false;
+      updateRoomUi();
+    });
+  room.readyTimer = setTimeout(() => {
+    if (room.ch !== ch || room.ready) return;
+    if (!room.joined){ if (!playing) enterRoom(null, 'Could not reach room ' + code + ' — playing solo.'); }
+    else { room.ready = true; updateRoomUi(); } // joined, but the host's snapshot never came: play anyway
+  }, 5000);
+  lobbyTrack(); updateRoomUi();
+}
+
+// The lobby is a second channel used only for Presence: every client says which public
+// room it is in, which is how the room buttons show live player counts.
+function initLobby(){
+  const ch = net.sb.channel('lobby', { config: { presence: { key: net.cid } } });
+  net.lobby = ch;
+  ch.on('presence', { event: 'sync' }, () => {
+    const counts = Object.create(null), st = ch.presenceState();
+    for (const key in st){
+      const meta = st[key] && st[key][0];
+      if (meta && meta.r) counts[meta.r] = (counts[meta.r] || 0) + 1;
+    }
+    net.counts = counts;
+    renderRooms();
+  }).subscribe(status => {
+    net.lobbyJoined = status === 'SUBSCRIBED';
+    if (net.lobbyJoined) lobbyTrack();
+  });
+}
+function lobbyTrack(){
+  if (!net.lobby || !net.lobbyJoined) return;
+  const p = net.lobby.track({ r: room.code && PUBLIC_ROOMS.indexOf(room.code) >= 0 ? room.code : '' });
+  if (p && p.catch) p.catch(() => {});
+}
+
+const sanitizeRoom = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+function renderRooms(){
+  if (!net.sb) return;
+  let html = '<button class="chip' + (room.code === null ? ' on' : '') + '" data-room="">SOLO</button>';
+  for (const r of PUBLIC_ROOMS){
+    const n = net.counts[r] || 0;
+    const here = room.code === r;
+    html += '<button class="chip' + (here ? ' on' : '') + '" data-room="' + r + '"' + (n >= ROOM_MAX && !here ? ' disabled' : '') + '>' +
+      r + '<i>' + n + '/' + ROOM_MAX + '</i></button>';
+  }
+  if (room.code && PUBLIC_ROOMS.indexOf(room.code) < 0){
+    html += '<button class="chip on" data-room="' + esc(room.code) + '">&#128274; ' + esc(room.code) + '</button>';
+  }
+  roomListEl.innerHTML = html;
+}
+function updateRoomUi(){
+  const online = room.code !== null;
+  roomHudEl.textContent = online ? 'Room ' + room.code + ' · ' + room.peers + ' online' : '';
+  if (!net.sb) return;
+  renderRooms();
+  let s;
+  if (!online) s = room.note || 'Solo practice against bots.';
+  else if (!room.joined) s = 'Connecting to ' + room.code + '…';
+  else if (!room.ready) s = 'Syncing with ' + room.code + '…';
+  else {
+    s = room.peers + (room.peers === 1 ? ' player' : ' players') + ' in ' + room.code;
+    if (room.names.length > 1) s += ': ' + room.names.join(', ');
+    if (PUBLIC_ROOMS.indexOf(room.code) < 0) s += ' — share this page’s address to invite friends';
+  }
+  roomStatusEl.textContent = s;
+  playEl.disabled = online && !room.ready;
+}
+function chooseRoom(code){
+  code = code || null;
+  if (playing || code === room.code) return;
+  enterRoom(code);
+  try { window.history.replaceState(null, '', code ? '?room=' + code : window.location.pathname); } catch (e) {}
+}
+function joinTypedRoom(){
+  const code = sanitizeRoom(roomCodeEl.value);
+  if (code.length < 3){ roomStatusEl.textContent = 'Room codes are 3 to 12 letters or digits.'; return; }
+  roomCodeEl.value = '';
+  chooseRoom(code);
+}
+function newPrivateRoom(){
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 5; i++) code += abc[Math.floor(Math.random() * abc.length)];
+  chooseRoom(code);
+}
+
+/* ============================== Global leaderboard (Supabase Postgres) ============================== */
+const netWarn = (what, err) => console.warn('[online] ' + what + ':', err && err.message ? err.message : err);
+
+function loadScript(src){
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = res;
+    s.onerror = () => rej(new Error('could not load ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+function renderGlobal(rows){
+  if (rows) net.rows = rows;
+  let html = '';
+  net.rows.forEach((r, i) => {
+    html += '<div class="row' + (net.pid && r.id === net.pid ? ' me' : '') + '">' +
+      '<span class="rk">' + (i + 1) + '</span>' +
+      '<span class="nm">' + esc(r.name) + '</span>' +
+      '<span class="ms">' + (Math.round(Number(r.best_score)) || 0) + '</span></div>';
+  });
+  glbEl.innerHTML = html || '<div class="row"><span class="empty">No scores yet</span></div>';
+}
+
+async function fetchGlobal(){
+  if (!net.sb) return;
+  const { data, error } = await net.sb.from('leaderboard')
+    .select('id,name,best_score')
+    .order('best_score', { ascending: false })
+    .order('updated_at', { ascending: true })
+    .limit(GLOBAL_ROWS);
+  if (error){ netWarn('leaderboard not loaded', error); return; }
+  renderGlobal(data || []);
+}
+function queueGlobalFetch(){ // realtime can fire in bursts; coalesce into one read
+  clearTimeout(net.refetchTimer);
+  net.refetchTimer = setTimeout(fetchGlobal, 400);
+}
+
+// The leaderboard needs no account. This browser keeps a random secret and the database
+// stores only its hash, so only this browser can update its own row.
+function playerKey(){
+  if (net.key) return net.key;
+  let k = lsGet('blobarena_key');
+  if (!k || k.length < 32){
+    const b = new Uint8Array(24);
+    window.crypto.getRandomValues(b);
+    k = Array.from(b, v => ('0' + v.toString(16)).slice(-2)).join('');
+    lsSet('blobarena_key', k);
+  }
+  net.key = k;
+  return k;
+}
+
+async function submitScore(name, finalScore){
+  const seq = ++net.seq;
+  globalRankEl.textContent = '';
+  if (!net.sb || !(finalScore > 0)) return;
+  try {
+    const res = await net.sb.rpc('record_run', { p_key: playerKey(), p_name: name, p_score: finalScore });
+    if (res.error) throw res.error;
+    const row = Array.isArray(res.data) ? res.data[0] : res.data;
+    if (row && row.id && row.id !== net.pid){ net.pid = row.id; lsSet('blobarena_pid', net.pid); }
+    const myBest = (row && row.best_score) || finalScore;
+    const ahead = await net.sb.from('leaderboard').select('id', { count: 'exact', head: true }).gt('best_score', myBest);
+    if (ahead.error) throw ahead.error;
+    if (seq === net.seq && !playing){
+      globalRankEl.textContent = 'World rank #' + ((ahead.count || 0) + 1) + ' · your best ' + myBest;
+    }
+    fetchGlobal();
+  } catch (err){
+    netWarn('score not saved', err);
+  }
+}
+
+async function initOnline(){
+  if (!SUPABASE_URL || !SUPABASE_KEY || TEST_MODE) return;
+  let sb;
+  try {
+    await loadScript(SUPABASE_JS);
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
+  } catch (err){
+    netWarn('online play unavailable', err);
+    return;
+  }
+  net.sb = sb;
+
+  // rooms: needs nothing but the Realtime connection
+  roomBoxEl.hidden = false;
+  initLobby();
+  const wanted = sanitizeRoom(new URLSearchParams(window.location.search).get('room'));
+  if (!playing) enterRoom(wanted.length >= 3 ? wanted : PUBLIC_ROOMS[0]);
+  updateRoomUi();
+
+  // leaderboard: reading is public, writing goes through record_run with this browser's secret
+  try {
+    globalBoxEl.hidden = false;
+    renderGlobal();
+    fetchGlobal();
+    sb.channel('scores-feed')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leaderboard' }, queueGlobalFetch)
+      .subscribe(status => { globalDotEl.className = status === 'SUBSCRIBED' ? 'live' : ''; });
+
+    if (net.pid){
+      const mine = await sb.from('leaderboard').select('best_score').eq('id', net.pid).maybeSingle();
+      if (mine.data && mine.data.best_score > best){
+        best = mine.data.best_score;
+        lsSet('blobarena_best', String(best));
+      }
+    }
+  } catch (err){
+    netWarn('leaderboard unavailable', err);
+  }
+}
+
+/* ============================== Rendering ============================== */
+function render(){
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#0d1218';
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.x, -cam.y);
+
+  const viewL = cam.x - W / 2 / cam.zoom, viewR = cam.x + W / 2 / cam.zoom;
+  const viewT = cam.y - H / 2 / cam.zoom, viewB = cam.y + H / 2 / cam.zoom;
+  const inView = (o, pad) => o.x > viewL - pad && o.x < viewR + pad && o.y > viewT - pad && o.y < viewB + pad;
+
+  // grid
+  ctx.strokeStyle = 'rgba(140,170,200,0.07)';
+  ctx.lineWidth = 1 / cam.zoom;
+  ctx.beginPath();
+  const gx0 = Math.max(0, Math.floor(viewL / GRID) * GRID), gx1 = Math.min(WORLD, viewR);
+  const gy0 = Math.max(0, Math.floor(viewT / GRID) * GRID), gy1 = Math.min(WORLD, viewB);
+  for (let x = gx0; x <= gx1; x += GRID){ ctx.moveTo(x, Math.max(0, viewT)); ctx.lineTo(x, Math.min(WORLD, viewB)); }
+  for (let y = gy0; y <= gy1; y += GRID){ ctx.moveTo(Math.max(0, viewL), y); ctx.lineTo(Math.min(WORLD, viewR), y); }
+  ctx.stroke();
+
+  // world border
+  ctx.strokeStyle = 'rgba(255,95,95,0.4)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(0, 0, WORLD, WORLD);
+
+  // food
+  for (const f of foods){
+    if (!inView(f, 20)) continue;
+    ctx.fillStyle = 'hsl(' + f.hue + ',80%,62%)';
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ejected pellets
+  for (const e of ejected){
+    if (!inView(e, 30)) continue;
+    ctx.fillStyle = 'hsl(' + e.hue + ',78%,58%)';
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const it of items) if (inView(it, 40)) drawItem(it);
+  for (const m of mines) if (inView(m, BLAST_R + 10)) drawMine(m);
+
+  // cells + viruses, smallest first so bigger things render on top
+  const drawList = [];
+  for (const v of viruses) drawList.push(v);
+  for (const a of agents) if (!a.dead) for (const c of a.cells) drawList.push(c);
+  drawList.sort((x, y) => x.mass - y.mass);
+  for (const it of drawList){
+    const rr = it.virus ? it.r + 10 : it.rDraw + MAGNET_REACH;
+    if (it.x + rr < viewL || it.x - rr > viewR || it.y + rr < viewT || it.y - rr > viewB) continue;
+    if (it.virus) drawVirus(it); else drawCell(it);
+  }
+
+  // mine blasts
+  for (const b of blasts){
+    const k = (time - b.at) / 0.55;
+    if (k < 0 || k > 1) continue;
+    const rr = BLAST_R * (0.2 + 0.8 * k);
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, rr, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,170,60,' + (0.32 * (1 - k)) + ')';
+    ctx.fill();
+    ctx.lineWidth = 8 * (1 - k) + 1;
+    ctx.strokeStyle = 'rgba(255,220,150,' + (0.9 * (1 - k)) + ')';
+    ctx.stroke();
+  }
+
+  ctx.restore();
+  drawMinimap();
+}
+
+function drawCell(c){
+  const o = c.owner, hue = o.hue;
+  ctx.fillStyle = 'hsl(' + hue + ',70%,55%)';
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, c.rDraw, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, c.rDraw * 0.06);
+  ctx.strokeStyle = 'hsl(' + hue + ',70%,42%)';
+  ctx.stroke();
+
+  let icons = '';
+  if (hasFx(o, 'shield')){
+    icons += ITEMS[1].icon;
+    const lw = Math.max(3, c.rDraw * 0.07);
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = 'rgba(34,211,238,' + (0.6 + 0.3 * Math.sin(time * 8)) + ')';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.rDraw + lw * 1.6, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (hasFx(o, 'speed')){
+    icons += ITEMS[0].icon;
+    const lw = Math.max(2, c.rDraw * 0.045);
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = 'rgba(250,204,21,0.85)';
+    ctx.setLineDash([c.rDraw * 0.35, c.rDraw * 0.25]);
+    ctx.lineDashOffset = -time * 160;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.rDraw + lw * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (hasFx(o, 'magnet')){
+    icons += ITEMS[2].icon;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(244,114,182,0.4)';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.rDraw + MAGNET_REACH, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (hasFx(o, 'x2')) icons += ITEMS[3].icon;
+
+  if (c.rDraw * cam.zoom > 16){
+    const fs = clamp(c.rDraw * 0.42, 12, 46);
+    ctx.font = '700 ' + fs + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = fs / 7;
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.strokeText(o.name, c.x, c.y);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(o.name, c.x, c.y);
+    if (o.isPlayer && c.rDraw * cam.zoom > 30){
+      const fs2 = fs * 0.55;
+      ctx.font = '600 ' + fs2 + 'px system-ui, sans-serif';
+      ctx.lineWidth = fs2 / 7;
+      ctx.strokeText(String(Math.round(c.mass)), c.x, c.y + fs * 0.95);
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.fillText(String(Math.round(c.mass)), c.x, c.y + fs * 0.95);
+    }
+    if (icons){
+      const fs3 = clamp(fs * 0.7, 11, 26);
+      ctx.font = '700 ' + fs3 + 'px system-ui, sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(icons, c.x, c.y - fs * 0.95);
+    }
+  }
+}
+
+function drawVirus(v){
+  const n = 26;
+  ctx.beginPath();
+  for (let i = 0; i <= n * 2; i++){
+    const a = (i / (n * 2)) * Math.PI * 2;
+    const rr = i % 2 === 0 ? v.r + 8 : v.r - 3;
+    const px = v.x + Math.cos(a) * rr, py = v.y + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(63,205,92,0.88)';
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(38,150,64,0.95)';
+  ctx.stroke();
+}
+
+function drawMine(m){
+  const armed = time >= m.armAt;
+  const blink = armed ? 0.5 + 0.5 * Math.sin(time * 6 + m.i) : 0;
+  ctx.globalAlpha = armed ? 1 : 0.3;
+  if (armed){ // faint ring showing how far the blast reaches
+    ctx.strokeStyle = 'rgba(239,68,68,0.10)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, BLAST_R, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const n = 8;
+  ctx.beginPath();
+  for (let i = 0; i < n * 2; i++){
+    const a = (i / (n * 2)) * Math.PI * 2 + time * 0.4;
+    const rr = i % 2 === 0 ? m.r + 8 : m.r - 4;
+    const px = m.x + Math.cos(a) * rr, py = m.y + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#2b1418';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ef4444';
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,90,90,' + (0.3 + 0.7 * blink) + ')';
+  ctx.beginPath();
+  ctx.arc(m.x, m.y, m.r * 0.36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawItem(it){
+  const def = ITEMS[it.type];
+  const r = it.r * (1 + Math.sin(time * 4 + it.i) * 0.08);
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = def.color;
+  ctx.beginPath();
+  ctx.arc(it.x, it.y, r * 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(15,22,31,0.92)';
+  ctx.beginPath();
+  ctx.arc(it.x, it.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = def.color;
+  ctx.stroke();
+  ctx.font = '700 ' + (r * 1.05) + 'px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(def.icon, it.x, it.y + 1);
+}
+
+function drawMinimap(){
+  const S = Math.min(160, Math.min(W, H) * 0.26), pad = 14;
+  const x0 = W - S - pad, y0 = H - S - pad, k = S / WORLD;
+  ctx.fillStyle = 'rgba(10,15,22,0.6)';
+  ctx.fillRect(x0, y0, S, S);
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x0, y0, S, S);
+  ctx.fillStyle = 'rgba(70,210,100,0.8)';
+  for (const v of viruses) ctx.fillRect(x0 + v.x * k - 1.5, y0 + v.y * k - 1.5, 3, 3);
+  ctx.fillStyle = 'rgba(239,68,68,0.9)';
+  for (const m of mines) ctx.fillRect(x0 + m.x * k - 1.5, y0 + m.y * k - 1.5, 3, 3);
+  for (const it of items){
+    ctx.fillStyle = ITEMS[it.type].color;
+    ctx.fillRect(x0 + it.x * k - 1, y0 + it.y * k - 1, 2.5, 2.5);
+  }
+  let pAgent = null;
+  for (const a of agents){
+    if (a.dead || !a.cells.length) continue;
+    if (a.isPlayer){ pAgent = a; continue; }
+    const c = biggestCell(a);
+    ctx.beginPath();
+    ctx.arc(x0 + c.x * k, y0 + c.y * k, clamp(c.r * k * 2.4, 2, 6), 0, Math.PI * 2);
+    ctx.fillStyle = 'hsla(' + a.hue + ',70%,60%,0.85)';
+    ctx.fill();
+  }
+  if (pAgent){
+    const c = biggestCell(pAgent);
+    ctx.beginPath();
+    ctx.arc(x0 + c.x * k, y0 + c.y * k, clamp(c.r * k * 2.4, 3.5, 7), 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'hsl(' + pAgent.hue + ',70%,55%)';
+    ctx.stroke();
+  }
+}
+
+/* ============================== Input ============================== */
+window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+window.addEventListener('keydown', e => {
+  const inInput = e.target && e.target.tagName === 'INPUT';
+  if (e.code === 'Enter'){
+    if (e.target === roomCodeEl) joinTypedRoom();
+    else if (!playing) startGame();
+    return;
+  }
+  if (inInput) return;
+  if (e.code === 'Space'){
+    e.preventDefault();
+    if (playing && player && !e.repeat) splitAgent(player);
+  } else if (e.code === 'KeyW'){
+    if (playing && player){
+      keyW = true;
+      if (!e.repeat){ lastEject = time; ejectAgent(player); }
+    }
+  }
+});
+window.addEventListener('keyup', e => { if (e.code === 'KeyW') keyW = false; });
+window.addEventListener('blur', () => { keyW = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+playEl.addEventListener('click', startGame);
+roomListEl.addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('button[data-room]') : null;
+  if (b && !b.disabled) chooseRoom(b.getAttribute('data-room'));
+});
+document.getElementById('roomJoin').addEventListener('click', joinTypedRoom);
+document.getElementById('roomNew').addEventListener('click', newPrivateRoom);
+
+if ('ontouchstart' in window){
+  document.body.classList.add('touch');
+  const tmove = e => {
+    e.preventDefault();
+    const t = e.touches[0];
+    if (t){ mouse.x = t.clientX; mouse.y = t.clientY; }
+  };
+  canvas.addEventListener('touchstart', tmove, { passive: false });
+  canvas.addEventListener('touchmove', tmove, { passive: false });
+  document.getElementById('btnSplit').addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (playing && player) splitAgent(player);
+  }, { passive: false });
+  document.getElementById('btnFeed').addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (playing && player) ejectAgent(player);
+  }, { passive: false });
+}
+
+/* ============================== Boot ============================== */
+function scheduleFrame(){
+  if (TEST_MODE) setTimeout(() => frame(performance.now()), 16);
+  else requestAnimationFrame(frame);
+}
+function frame(t){
+  scheduleFrame();
+  lastFrameWall = performance.now();
+  const now = t * 0.001;
+  let dt = now - lastFrame;
+  lastFrame = now;
+  if (!(dt > 0)) dt = 0.016;
+  dt = Math.min(dt, 0.05);
+  update(dt);
+  render();
+  if (frameHooks.size){ for (const h of Array.from(frameHooks)) h(); }
+}
+
+resize();
+window.addEventListener('resize', resize);
+mouse.x = W / 2; mouse.y = H / 2;
+lastFrameWall = performance.now();
+enterRoom(null); // start in a solo world; initOnline moves us into a room when Supabase is configured
+nameEl.value = lsGet('blobarena_name') || '';
+bestEl.textContent = best;
+try { nameEl.focus(); } catch (e) {}
+scheduleFrame();
+if (!TEST_MODE) setInterval(netTick, 1000 / NET_HZ);
+initOnline();
+
+/* ============================== Debug / test handle ============================== */
+window.__game = {
+  get agents(){ return agents; }, get player(){ return player; }, get playing(){ return playing; },
+  get foods(){ return foods; }, get viruses(){ return viruses; }, get mines(){ return mines; }, get items(){ return items; },
+  get ejected(){ return ejected; },
+  get time(){ return time; }, get score(){ return score; }, get best(){ return best; },
+  cam, mouse, net, room, startGame, splitAgent, ejectAgent, explodeCell, totalMass, rOf, renderGlobal,
+  enterRoom, chooseRoom, detonate, netTick,
+  worldToScreen(x, y){ return { x: (x - cam.x) * cam.zoom + W / 2, y: (y - cam.y) * cam.zoom + H / 2 }; },
+  CFG: { WORLD, FOOD_COUNT, VIRUS_COUNT, MINE_COUNT, ITEM_COUNT, BOT_COUNT, ROOM_BOTS, START_MASS, MAX_CELLS, EAT_RATIO }
+};
+
+/* ============================== Self-test (open with ?test=1) ============================== */
+if (TEST_MODE){
+  (async function runSelfTest(){
+    const results = [];
+    const jsErrors = [];
+    let step = 'boot', done = false;
+    window.addEventListener('error', e => jsErrors.push(step + ': ' + e.message));
+    const T = (name, cond) => results.push({ name, pass: !!cond });
+    const frames = n => new Promise(res => {
+      let k = 0;
+      const h = () => { if (++k >= n){ frameHooks.delete(h); res(); } };
+      frameHooks.add(h);
+    });
+    const writeResults = tag => {
+      if (done) return;
+      done = true;
+      T('runtime: no uncaught JS errors' + (jsErrors.length ? ' [' + jsErrors.join(' | ') + ']' : ''), jsErrors.length === 0);
+      const failed = results.filter(r => !r.pass).length;
+      document.title = failed === 0 && !tag ? 'SELFTEST-PASS' : 'SELFTEST-FAIL';
+      const pre = document.createElement('pre');
+      pre.id = 'testResults';
+      pre.textContent = 'SELFTEST ' + (failed === 0 && !tag ? 'PASS' : 'FAIL') + (tag ? ' ' + tag : '') +
+        ' (' + (results.length - failed) + '/' + results.length + ')\n' +
+        results.map(r => (r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.stack ? '\n' + r.stack : '')).join('\n');
+      document.body.appendChild(pre);
+    };
+    setTimeout(() => writeResults('TIMEOUT at step: ' + step), 40000);
+    // put the player's only cell somewhere, at a given mass, with the camera (and so its target) on top of it
+    const park = (x, y, mass) => {
+      const c = player.cells[0];
+      player.cells = [c];
+      c.x = x; c.y = y; c.vx = 0; c.vy = 0; c.mass = mass; c.r = rOf(mass);
+      cam.x = x; cam.y = y;
+      return c;
+    };
+    // the object in a pool that sits furthest from every virus, mine and power-up, so nothing else interferes
+    const isolated = pool => {
+      const others = o => viruses.concat(mines, items).filter(q => q !== o);
+      const clear = o => Math.min.apply(null, others(o).map(q => Math.hypot(q.x - o.x, q.y - o.y)));
+      return pool.slice().sort((p, q) => clear(q) - clear(p))[0];
+    };
+    try {
+      step = 'menu';
+      await frames(30);
+      T('world: bots spawned', agents.length === BOT_COUNT && agents.every(a => !a.dead));
+      T('world: food count', foods.length === FOOD_COUNT);
+      T('world: viruses present', viruses.length === VIRUS_COUNT);
+      T('world: mines and power-ups present', mines.length === MINE_COUNT && items.length === ITEM_COUNT);
+
+      step = 'render';
+      try {
+        const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let lit = 0;
+        for (let i = 0; i < px.length; i += 40){
+          if (Math.abs(px[i] - 13) + Math.abs(px[i + 1] - 18) + Math.abs(px[i + 2] - 24) > 30) lit++;
+        }
+        T('render: canvas shows world content (lit=' + lit + ')', lit > 200);
+      } catch (e){
+        T('render: getImageData failed: ' + e.message, false);
+      }
+
+      step = 'start';
+      startGame();
+      T('start: playing flag set', playing === true);
+      T('start: player spawned with one cell', !!player && player.cells.length === 1 && Math.abs(totalMass(player) - START_MASS) < 0.01);
+
+      step = 'feed';
+      // feeding: drop food onto the player and let a few frames run
+      for (let i = 0; i < 40; i++){ foods[i].x = player.cells[0].x; foods[i].y = player.cells[0].y; }
+      await frames(5);
+      T('eat: mass grew from food', totalMass(player) > START_MASS + 20);
+      T('eat: food respawns, count constant', foods.length === FOOD_COUNT);
+      T('score: score tracks mass', score > START_MASS);
+
+      step = 'split';
+      player.cells[0].mass = 200; player.cells[0].r = rOf(200);
+      const beforeSplit = player.cells.length;
+      splitAgent(player);
+      T('split: cell count doubled', player.cells.length === beforeSplit * 2);
+      await frames(30);
+      T('split: still alive after split', playing === true);
+
+      step = 'eject';
+      const ejBefore = ejected.length;
+      for (const c of player.cells){ c.mass = Math.max(c.mass, 60); }
+      ejectAgent(player);
+      T('eject: pellets created', ejected.length > ejBefore);
+
+      step = 'merge';
+      const mergeBefore = player.cells.length;
+      for (const c of player.cells){ c.mergeAt = 0; c.x = player.cells[0].x; c.y = player.cells[0].y; }
+      await frames(10);
+      T('merge: cells recombined', player.cells.length < mergeBefore);
+
+      step = 'virus';
+      const c0 = player.cells[0];
+      c0.mass = 400; c0.r = rOf(400);
+      c0.x = viruses[0].x; c0.y = viruses[0].y;
+      const virusCellsBefore = player.cells.length;
+      await frames(5);
+      T('virus: big cell popped into pieces', player.cells.length > virusCellsBefore);
+
+      step = 'bot-respawn';
+      const bot = agents.find(a => !a.isPlayer && !a.dead);
+      bot.cells.length = 0;
+      await frames(3);
+      T('bot: death detected', bot.dead === true);
+      bot.respawnAt = 0;
+      await frames(3);
+      T('bot: respawned', bot.dead === false && bot.cells.length === 1);
+
+      step = 'death';
+      const killer = agents.find(a => !a.isPlayer && !a.dead);
+      killer.cells[0].mass = 50000; killer.cells[0].r = rOf(50000);
+      const pc = player.cells[0];
+      player.fx.shield = 0; // a shield picked up on the way here would (rightly) save the player
+      for (const c of player.cells){ c.x = pc.x; c.y = pc.y; }
+      killer.cells[0].x = pc.x; killer.cells[0].y = pc.y;
+      await frames(10);
+      T('death: game over triggered', playing === false);
+      T('death: killer credited', player.lastKiller === killer.name);
+
+      step = 'restart';
+      startGame();
+      T('restart: playing again with fresh mass', playing === true && Math.abs(totalMass(player) - START_MASS) < 0.01);
+
+      step = 'soak';
+      await frames(150);
+      T('soak: food count still constant', foods.length === FOOD_COUNT);
+      T('soak: virus count still constant', viruses.length === VIRUS_COUNT);
+      T('soak: mine and power-up counts still constant', mines.length === MINE_COUNT && items.length === ITEM_COUNT);
+      T('soak: bot roster intact', agents.filter(a => !a.isPlayer).length === BOT_COUNT);
+
+      step = 'online';
+      T('online: stays off during self-test', net.sb === null && globalBoxEl.hidden === true && roomBoxEl.hidden === true);
+      const pidWas = net.pid;
+      net.pid = 'u2';
+      renderGlobal([
+        { id: 'u1', name: '<img src=x onerror=alert(1)>', best_score: 900 },
+        { id: 'u2', name: 'Me', best_score: 450.4 }
+      ]);
+      const gRows = glbEl.querySelectorAll('.row');
+      T('online: global board renders rows in order', gRows.length === 2 && gRows[0].querySelector('.ms').textContent === '900' && gRows[1].querySelector('.ms').textContent === '450');
+      T('online: player names are escaped', glbEl.querySelector('img') === null && gRows[0].querySelector('.nm').textContent.indexOf('<img') === 0);
+      T('online: own row highlighted', !gRows[0].classList.contains('me') && gRows[1].classList.contains('me'));
+      renderGlobal([]);
+      T('online: empty board shows placeholder', glbEl.querySelector('.empty') !== null);
+      net.pid = pidWas;
+      const key1 = playerKey();
+      T('online: the player secret is long, hex and stable', /^[0-9a-f]{48}$/.test(key1) && playerKey() === key1);
+
+      step = 'seeded-world';
+      const f3 = foods[3], f3gen = f3.gen, f3x = f3.x, f3y = f3.y;
+      setObjGen(K_FOOD, 3, f3gen + 1);
+      T('world: a new generation relocates the object', f3.gen === f3gen + 1 && (f3.x !== f3x || f3.y !== f3y));
+      const probe = { i: 3, gen: f3gen + 1 };
+      placeObj(K_FOOD, probe);
+      T('world: placement depends only on seed, index and generation', probe.x === f3.x && probe.y === f3.y);
+      setObjGen(K_FOOD, 3, f3gen);
+      T('world: stale generations are ignored', f3.gen === f3gen + 1);
+      const seedWas = worldSeed;
+      worldSeed = strSeed('blobarena:ALPHA'); placeObj(K_MINE, probe); const ax = probe.x;
+      worldSeed = strSeed('blobarena:BETA');  placeObj(K_MINE, probe); const bx = probe.x;
+      worldSeed = strSeed('blobarena:ALPHA'); placeObj(K_MINE, probe);
+      T('world: each room code gives its own repeatable map', probe.x === ax && ax !== bx);
+      worldSeed = seedWas;
+
+      // the remaining checks need a quiet arena: just the player, no bots wandering in
+      step = 'mines';
+      if (!playing) startGame();
+      agents = [player];
+      ejected = [];
+      for (const k in player.fx) player.fx[k] = 0;
+      const mine0 = isolated(mines), mine0gen = mine0.gen;
+      mine0.armAt = 0;
+      park(mine0.x, mine0.y, 20);
+      await frames(3);
+      T('mine: light cells do not set mines off', mine0.gen === mine0gen && totalMass(player) < 32);
+      const m0x = mine0.x, m0y = mine0.y;
+      park(mine0.x, mine0.y, 150);
+      await frames(2);
+      const afterBlast = totalMass(player);
+      T('mine: a heavy cell sets it off and loses mass (150 -> ' + Math.round(afterBlast) + ')', afterBlast < 125 && afterBlast > 80);
+      T('mine: the blast scatters loot pellets', ejected.length > 0 && ejected.every(p => p.inert));
+      T('mine: a spent mine reappears elsewhere, unarmed', mine0.gen === mine0gen + 1 && (mine0.x !== m0x || mine0.y !== m0y) && mine0.armAt > time);
+
+      step = 'mine-shot';
+      const mine1 = isolated(mines), mine1gen = mine1.gen;
+      mine1.armAt = 0;
+      park(mine1.x - 150, mine1.y, 100);
+      player.target.x = mine1.x; player.target.y = mine1.y;
+      ejectAgent(player);
+      await frames(14);
+      T('mine: a pellet shot with W sets a mine off from a distance', mine1.gen === mine1gen + 1);
+
+      step = 'items';
+      const item0 = isolated(items), item0gen = item0.gen, def0 = ITEMS[item0.type];
+      for (const k in player.fx) player.fx[k] = 0;
+      park(item0.x, item0.y, 60);
+      await frames(2);
+      T('item: touching a power-up grants its effect (' + def0.key + ')', player.fx[def0.key] > time);
+      T('item: a taken power-up reappears elsewhere', item0.gen === item0gen + 1);
+      player.fx.speed = 0;
+      const slowC = park(1000, 1000, 60); player.target.x = 3000; player.target.y = 1000;
+      const boostedStep = (() => { player.fx.speed = time + 5; const x0 = slowC.x; updateCells(0.1); const d = slowC.x - x0; player.fx.speed = 0; return d; })();
+      const plainStep = (() => { const x0 = slowC.x; updateCells(0.1); return slowC.x - x0; })();
+      T('item: speed boost makes a blob faster', boostedStep > plainStep * 1.3);
+
+      step = 'shield';
+      const me0 = park(2200, 2200, 60);
+      player.fx.shield = time + 30;
+      const brute = makeAgent('Brute', false, 'brute');
+      brute.cells = [makeCell(brute, me0.x, me0.y, 5000)];
+      brute.dead = false; brute.thinkAt = Infinity; brute.target = { x: me0.x, y: me0.y };
+      agents.push(brute);
+      await frames(5);
+      T('shield: a shielded blob cannot be eaten', playing === true && player.cells.length >= 1);
+      player.fx.shield = 0;
+      brute.cells[0].x = player.cells[0].x; brute.cells[0].y = player.cells[0].y;
+      await frames(4);
+      T('shield: once it runs out the blob is eaten', playing === false);
+
+      // multiplayer: feed the client the messages a peer would send and check how it reacts
+      step = 'net';
+      startGame();
+      agents = [player];
+      room.code = 'TEST'; room.host = false; room.outEv = []; room.outObj = [];
+      const me = park(3000, 3000, 100);
+      netApplyState({ c: 'peer1', a: [['ppeer1', 'Rival', 200, 4, [9001, me.x + 600, me.y, 60]]] });
+      const rival = agents.find(a => a.id === 'ppeer1');
+      T('net: a remote player appears from a state message', !!rival && rival.remote && rival.cells.length === 1 && rival.name === 'Rival' && !rival.dead);
+      T('net: remote effects are decoded (shield on, speed off)', !!rival && hasFx(rival, 'shield') && !hasFx(rival, 'speed'));
+      const rc = rival.cells[0];
+      netApplyState({ c: 'peer1', a: [['ppeer1', 'Rival', 200, 0, [9001, me.x + 650, me.y, 60]]] });
+      T('net: small moves are eased, not snapped', rc.x === me.x + 600 && rc.rx === me.x + 650);
+      netApplyState({ c: 'peer1', a: [['ppeer1', 'Rival', 200, 0, [9001, me.x - 1500, me.y, 60]]] });
+      T('net: a jump across the map is applied at once', rc.x === me.x - 1500);
+      netApplyState({ c: 'peer1', a: [['ppeer1', 'Rival', 200, 0, [9001, me.x, me.y, 20]]] });
+      rc.x = me.x; rc.y = me.y; rc.mass = 20; rc.r = rOf(20);
+      await frames(3);
+      T('net: a remote cell is never eaten on our say-so', rival.cells.length === 1 && agents.indexOf(rival) >= 0);
+      netApplyState({ c: 'peer1', a: [['ppeer1', 'Rival', 200, 0, [9001, me.x, me.y, 4000]]] });
+      rc.x = me.x; rc.y = me.y; rc.mass = 4000; rc.r = rOf(4000);
+      await frames(3);
+      T('net: a remote blob can eat the local player', playing === false && player.lastKiller === 'Rival');
+      T('net: the eater is told to collect the mass', room.outEv.some(e => e[0] === 'eat' && e[1] === 'ppeer1' && e[2] === 9001 && e[3] > 50));
+
+      startGame();
+      const grown = totalMass(player);
+      netApplyState({ c: 'peer1', a: [], e: [['eat', player.id, player.cells[0].id, 40]] });
+      T('net: an eat message adds the mass to our blob', Math.abs(totalMass(player) - grown - 40) < 0.01);
+      T('net: blobs a peer stops listing disappear', !agents.some(a => a.id === 'ppeer1'));
+
+      const f9 = foods[9], f9gen = f9.gen, f9x = f9.x, f9y = f9.y;
+      netApplyState({ c: 'peer1', a: [], o: [K_FOOD, 9, f9gen + 1], e: [['ej', 4242, 100, 100, 0, 0, 30, 13, 0, 0]] });
+      T('net: food eaten by a peer moves here too', foods[9].gen === f9gen + 1 && (foods[9].x !== f9x || foods[9].y !== f9y));
+      T('net: pellets fired by a peer appear', ejected.some(p => p.id === 4242 && p.trig === false));
+      netApplyState({ c: 'peer1', a: [], e: [['pel', 4242]] });
+      T('net: pellets eaten by a peer disappear', !ejected.some(p => p.id === 4242));
+
+      const pb = park(1500, 1500, 100);
+      const boom = ['boom', 5, 99999, Math.round(pb.x + 60), Math.round(pb.y)];
+      netApplyState({ c: 'peer1', a: [], e: [boom] });
+      const afterBoom = totalMass(player);
+      netApplyState({ c: 'peer1', a: [], e: [boom] });
+      T('net: a mine set off by a peer hurts our blob, exactly once', afterBoom < 70 && totalMass(player) === afterBoom);
+
+      netApplyState({ c: 'peer1', a: [['b0', 'Botty', 10, 1, [9100, 500, 500, 80]]] });
+      const b0 = agents.find(a => a.id === 'b0');
+      T('net: the host’s bots arrive as remote blobs', !!b0 && b0.remote && b0.bot);
+      onPresence({ [net.cid]: [{ n: 'Me', t: 2000 }], zed: [{ n: 'Zed', t: 1000 }] });
+      T('net: whoever has been in the room longest hosts', room.host === false && room.hostKey === 'zed' && room.peers === 2);
+      onPresence({ [net.cid]: [{ n: 'Me', t: 2000 }] });
+      const myBots = () => agents.filter(a => a.bot && !a.remote).length;
+      T('net: when the host leaves, the next client takes over its bots', room.host === true && !b0.remote && myBots() === ROOM_BOTS && agents.find(a => a.id === 'b0') === b0);
+      onPresence({ [net.cid]: [{ n: 'Me', t: 2000 }], old: [{ n: 'Old', t: 500 }] });
+      T('net: a client that stops hosting hands its bots over', room.host === false && myBots() === 0);
+      const packed = packAgent(player);
+      T('net: our blob is packed as id, name, hue, flags, cells', packed[0] === player.id && packed[4].length === player.cells.length * 4 && packed[4][0] === player.cells[0].id);
+      T('net: outgoing messages survive JSON', JSON.stringify({ a: [packed], o: room.outObj, e: room.outEv }).indexOf('null') < 0);
+      room.code = null; room.host = true;
+    } catch (err){
+      results.push({ name: 'EXCEPTION at ' + step + ': ' + (err && err.message), pass: false, stack: String(err && err.stack) });
+    }
+    try {
+      const shot = document.createElement('div');
+      shot.id = 'canvasShot';
+      shot.style.display = 'none';
+      shot.textContent = canvas.toDataURL('image/png');
+      document.body.appendChild(shot);
+    } catch (e){}
+    writeResults('');
+  })();
+}
+</script>
+</body>
+</html>
