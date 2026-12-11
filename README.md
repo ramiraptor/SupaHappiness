@@ -34,6 +34,9 @@ distance by a well-aimed shot.
 | 🧲 Food magnet | pick up food from much further away |
 | ×2 Double food | every food pellet counts twice |
 
+An **event feed** in the bottom-left corner reports who ate whom, who set off a mine and
+who joined or left the room.
+
 **Score** = your current total mass. Touch devices: drag to steer, on-screen SPLIT / FEED.
 
 ## Rooms (Supabase Realtime)

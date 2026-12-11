@@ -34,6 +34,14 @@
   #hint{bottom:12px;left:50%;transform:translateX(-50%);padding:6px 16px;font-size:12px;opacity:.5;white-space:nowrap}
   #toast{position:fixed;top:21%;left:50%;transform:translateX(-50%);padding:9px 20px;font-size:17px;font-weight:800;letter-spacing:1px;background:var(--panel);border:1px solid var(--line);border-radius:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6;white-space:nowrap}
   #toast.show{opacity:1}
+  #feed{position:fixed;left:14px;bottom:14px;display:flex;flex-direction:column;gap:4px;pointer-events:none;user-select:none;z-index:4;max-width:62vw}
+  body.touch #feed{bottom:96px}
+  .fe{align-self:flex-start;max-width:100%;padding:4px 10px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--panel);border:1px solid var(--line);border-radius:8px;transition:opacity .5s}
+  .fe.out{opacity:0}
+  .fe.kill{color:#ff9d9d}
+  .fe.boom{color:#ffc46b}
+  .fe.join{color:#8be9a8}
+  .fe.leave{opacity:.65}
   #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,8,12,.55);backdrop-filter:blur(3px);z-index:10}
   #overlay.hidden{display:none}
   .card{background:rgba(15,22,31,.96);border:1px solid var(--line);border-radius:20px;padding:30px 40px;text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.65);max-width:92vw;max-height:96vh;overflow-y:auto}
@@ -81,6 +89,7 @@
 </div>
 <div class="panel" id="hint">Move: <b>mouse</b> &nbsp;·&nbsp; Split: <b>Space</b> &nbsp;·&nbsp; Feed / shoot mines: <b>W</b></div>
 <div id="toast"></div>
+<div id="feed"></div>
 <div class="touchBtns"><button id="btnSplit">SPLIT</button><button id="btnFeed">FEED</button></div>
 
 <div id="overlay">
@@ -205,6 +214,7 @@ const roomStatusEl = document.getElementById('roomStatus');
 const roomHudEl    = document.getElementById('roomHud');
 const fxHudEl      = document.getElementById('fxHud');
 const toastEl      = document.getElementById('toast');
+const feedEl       = document.getElementById('feed');
 
 let W = 0, H = 0, DPR = 1;
 function resize(){
@@ -243,7 +253,7 @@ const seenBooms = new Set();  // mine blasts already applied, as "index:generati
 const net = { sb: null, pid: lsGet('blobarena_pid') || null, key: null, cid: Math.random().toString(36).slice(2, 12), rows: [], seq: 0,
               refetchTimer: 0, lobby: null, lobbyJoined: false, counts: {} };
 const room = { code: null, ch: null, joined: false, ready: true, host: true, hostKey: null, peers: 1, names: [],
-               known: new Set(), pres: null, heard: new Map(), sawSelfAt: 0,
+               known: new Set(), nameOf: new Map(), pres: null, heard: new Map(), sawSelfAt: 0,
                joinedAt: 0, trackedName: null, note: '', outObj: [], outEv: [], tick: 0,
                lastSync: 0, readyTimer: 0 };
 
@@ -455,13 +465,15 @@ function explodeCell(cell){
 function markBoom(key){ if (seenBooms.size > 300) seenBooms.clear(); seenBooms.add(key); }
 
 // Mine i goes off here and now. Every client applies the blast to the blobs it simulates.
-function detonate(i){
+function detonate(i, by){
   const m = mines[i];
   const key = i + ':' + m.gen;
   if (seenBooms.has(key)) return;
   markBoom(key);
   const x = m.x, y = m.y;
-  netQueueEv(['boom', i, m.gen, Math.round(x), Math.round(y)]);
+  const who = isHuman(by) ? by.name : 0; // bots tripping mines is not news
+  if (who) feedBoom(who);
+  netQueueEv(['boom', i, m.gen, Math.round(x), Math.round(y), who]);
   bumpObj(K_MINE, i);
   blastAt(x, y);
 }
@@ -494,13 +506,13 @@ function minePass(){
   for (let i = 0; i < mines.length; i++){
     const m = mines[i];
     if (time < m.armAt) continue;
-    let hit = false;
+    let hit = false, by = null;
     for (const a of agents){
       if (a.dead || a.remote) continue;
       for (const c of a.cells){
         if (c.mass < MINE_TRIGGER_MASS) continue;
         const reach = c.r + m.r * 0.5;
-        if (dist2(c.x, c.y, m.x, m.y) < reach * reach){ hit = true; break; }
+        if (dist2(c.x, c.y, m.x, m.y) < reach * reach){ hit = true; by = a; break; }
       }
       if (hit) break;
     }
@@ -509,10 +521,10 @@ function minePass(){
         const e = ejected[k];
         if (!e.trig) continue;
         const reach = m.r + e.r;
-        if (dist2(e.x, e.y, m.x, m.y) < reach * reach){ hit = true; removePellet(k); break; }
+        if (dist2(e.x, e.y, m.x, m.y) < reach * reach){ hit = true; by = e.owner; removePellet(k); break; }
       }
     }
-    if (hit) detonate(i);
+    if (hit) detonate(i, by);
   }
 }
 function grantItem(agent, type){
@@ -535,6 +547,30 @@ function itemPass(){
     if (taker){ grantItem(taker, it.type); bumpObj(K_ITEM, i); }
   }
 }
+// Event feed (bottom left): who ate whom, who set off a mine, who came and went.
+// Names come from other players, so entries are only ever written as text.
+const isHuman = a => !!a && (a.isPlayer || (a.remote && !a.bot));
+const feedName = s => String(s == null ? '' : s).slice(0, 12) || 'blob';
+function feed(text, kind){
+  const d = document.createElement('div');
+  d.className = 'fe ' + (kind || '');
+  d.textContent = text;
+  feedEl.appendChild(d);
+  while (feedEl.children.length > 5) feedEl.removeChild(feedEl.firstChild);
+  setTimeout(() => {
+    d.classList.add('out');
+    setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 600);
+  }, 7000);
+}
+const feedKill = (killer, victim) => feed('⚔ ' + feedName(killer) + ' ate ' + feedName(victim), 'kill');
+const feedBoom = who => feed('💥 ' + feedName(who) + ' set off a mine', 'boom');
+// A blob we simulate was eaten whole: tell the room, unless it was only bots eating bots.
+function announceKill(victim){
+  if (!isHuman(victim) && !victim.killedByHuman) return;
+  feedKill(victim.lastKiller, victim.name);
+  netQueueEv(['kill', victim.lastKiller || '', victim.name]);
+}
+
 function showToast(text){
   toastEl.textContent = text;
   toastEl.className = 'show';
@@ -744,6 +780,7 @@ function eatPass(){
       if (reach > 0 && dist2(A.x, A.y, B.x, B.y) < reach * reach){
         small.eaten = true;
         small.owner.lastKiller = big.owner.name;
+        small.owner.killedByHuman = isHuman(big.owner);
         if (big.owner.remote){
           netQueueEv(['eat', big.owner.id, big.id, Math.round(small.mass * 10) / 10]); // its owner adds the mass
         } else {
@@ -757,6 +794,7 @@ function eatPass(){
     if (a.cells.some(c => c.eaten)) a.cells = a.cells.filter(c => !c.eaten);
     if (a.cells.length === 0){
       a.dead = true;
+      announceKill(a);
       if (a.isPlayer) onPlayerDeath();
       else a.respawnAt = time + rand(2, 4);
     }
@@ -1070,8 +1108,11 @@ function netApplyEvent(ev){
     const key = (ev[1] | 0) + ':' + (ev[2] | 0);
     if (!seenBooms.has(key)){
       markBoom(key);
+      if (ev[5] && typeof ev[5] === 'string') feedBoom(ev[5]);
       blastAt(clamp(+ev[3] || 0, 0, WORLD), clamp(+ev[4] || 0, 0, WORLD));
     }
+  } else if (ev[0] === 'kill'){       // someone was eaten whole
+    feedKill(ev[1], ev[2]);
   }
 }
 function netApplyState(msg){
@@ -1130,9 +1171,20 @@ function onPresence(state){
   if (agents.some(a => a.remote && !a.bot && !present.has(a.ownerCid))){
     agents = agents.filter(a => !(a.remote && !a.bot && !present.has(a.ownerCid)));
   }
+  const nameOf = new Map();
+  for (const key of present) nameOf.set(key, feedName(state[key][0].n));
+  const settled = room.known.size > 0; // the first list is just who was already here
   let newcomer = false;
-  for (const key of present) if (!room.known.has(key)) newcomer = true;
+  for (const key of present){
+    if (room.known.has(key)) continue;
+    newcomer = true;
+    if (settled && key !== net.cid) feed('→ ' + (nameOf.get(key) === 'You' ? 'A new player' : nameOf.get(key)) + ' joined', 'join');
+  }
+  for (const key of room.known){
+    if (!present.has(key) && key !== net.cid) feed('← ' + (room.nameOf.get(key) === 'You' ? 'A player' : room.nameOf.get(key) || 'A player') + ' left', 'leave');
+  }
   room.known = present;
+  room.nameOf = nameOf;
   const wasHost = room.host;
   electHost();
   if (room.host && wasHost && newcomer) sendSync(); // bring the newcomer up to date
@@ -1199,7 +1251,7 @@ function enterRoom(code, note){
   resetWorld();
   room.outObj = []; room.outEv = []; room.tick = 0; room.lastSync = 0;
   room.known = new Set(); room.names = []; room.trackedName = null;
-  room.pres = null; room.heard = new Map(); room.sawSelfAt = 0;
+  room.pres = null; room.heard = new Map(); room.sawSelfAt = 0; room.nameOf = new Map();
   room.peers = 1; room.hostKey = null;
   if (!code){
     room.host = true; room.ready = true;
@@ -2017,6 +2069,11 @@ if (TEST_MODE){
       await frames(3);
       T('net: a remote blob can eat the local player', playing === false && player.lastKiller === 'Rival');
       T('net: the eater is told to collect the mass', room.outEv.some(e => e[0] === 'eat' && e[1] === 'ppeer1' && e[2] === 9001 && e[3] > 50));
+      const feedTexts = () => Array.from(feedEl.children).map(d => d.textContent);
+      T('feed: being eaten is shown and announced to the room', room.outEv.some(e => e[0] === 'kill' && e[1] === 'Rival' && e[2] === player.name) &&
+        feedTexts().some(t => t.indexOf('Rival ate ' + player.name) >= 0));
+      netApplyState({ c: 'peer1', a: [['ppeer1', 'Rival', 200, 0, [9001, 100, 100, 4000]]], e: [['kill', '<img src=x onerror=1>', 'Beto']] });
+      T('feed: kills reported by peers are shown, as text only', feedTexts().some(t => t.indexOf('<img') >= 0 && t.indexOf('ate Beto') >= 0) && feedEl.querySelector('img') === null);
 
       startGame();
       const grown = totalMass(player);
@@ -2037,6 +2094,11 @@ if (TEST_MODE){
       const afterBoom = totalMass(player);
       netApplyState({ c: 'peer1', a: [], e: [boom] });
       T('net: a mine set off by a peer hurts our blob, exactly once', afterBoom < 70 && totalMass(player) === afterBoom);
+      netApplyState({ c: 'peer1', a: [], e: [['boom', 6, 99999, 10, 10, 'Ana']] });
+      T('feed: a mine set off by a player is announced', feedTexts().some(t => t.indexOf('Ana set off a mine') >= 0));
+      const feedCount = feedEl.children.length;
+      netApplyState({ c: 'peer1', a: [], e: [['boom', 7, 99999, 10, 10, 0]] });
+      T('feed: mines tripped by bots are not news', feedEl.children.length === feedCount);
 
       netApplyState({ c: 'peer1', a: [['b0', 'Botty', 10, 1, [9100, 500, 500, 80]]] });
       const b0 = agents.find(a => a.id === 'b0');
@@ -2048,6 +2110,8 @@ if (TEST_MODE){
       T('net: when the host leaves, the next client takes over its bots', room.host === true && !b0.remote && myBots() === ROOM_BOTS && agents.find(a => a.id === 'b0') === b0);
       onPresence({ [net.cid]: [{ n: 'Me', t: 2000 }], old: [{ n: 'Old', t: 500 }] });
       T('net: a client that stops hosting hands its bots over', room.host === false && myBots() === 0);
+      T('feed: players leaving and joining are announced', feedTexts().some(t => t.indexOf('Zed left') >= 0) && feedTexts().some(t => t.indexOf('Old joined') >= 0));
+      T('feed: it never holds more than five lines', feedEl.children.length <= 5);
       // a host that is present but asleep must not keep the room
       const meP = { n: 'Me', t: 2000 };
       room.sawSelfAt = performance.now() - 60000; // we have been here a while
